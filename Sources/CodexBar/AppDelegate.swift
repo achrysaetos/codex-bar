@@ -13,7 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isInitialized = false
     private var nextRequestId = 1
     private var pendingRateLimitRequestId: Int?
+    private var pendingTokenUsageRequestId: Int?
     private var snapshot: RateLimitSnapshot?
+    private var todayTokens: Int64?
     private var lastUpdated: Date?
     private var failureMessage: String?
     private var isRefreshing = false
@@ -35,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pollTimer = Timer.scheduledTimer(
             timeInterval: 300,
             target: self,
-            selector: #selector(pollRateLimits),
+            selector: #selector(pollUsage),
             userInfo: nil,
             repeats: true
         )
@@ -53,9 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         readTimeoutTimer?.invalidate()
         notificationRefreshTimer?.invalidate()
         pendingRateLimitRequestId = nil
+        pendingTokenUsageRequestId = nil
         isInitialized = false
-        isRefreshing = snapshot != nil
-        failureMessage = snapshot == nil ? nil : "Reconnecting to Codex…"
+        isRefreshing = snapshot != nil || todayTokens != nil
+        failureMessage = isRefreshing ? "Reconnecting to Codex…" : nil
         render()
 
         connection?.stop()
@@ -106,19 +109,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             initializationTimeoutTimer = nil
             isInitialized = true
             connection?.sendInitialized()
-            requestRateLimits()
+            requestUsage()
 
         case let .rateLimitsResponse(id, newSnapshot):
             guard id == pendingRateLimitRequestId else { return }
-            readTimeoutTimer?.invalidate()
-            readTimeoutTimer = nil
             pendingRateLimitRequestId = nil
             snapshot = newSnapshot
             lastUpdated = Date()
-            failureMessage = nil
-            isRefreshing = false
             reconnectAttempt = 0
-            render()
+            finishRefreshIfComplete()
+
+        case let .tokenUsageResponse(id, usage):
+            guard id == pendingTokenUsageRequestId else { return }
+            pendingTokenUsageRequestId = nil
+            todayTokens = usage.tokensUsed(on: Date())
+            lastUpdated = Date()
+            reconnectAttempt = 0
+            finishRefreshIfComplete()
 
         case let .rateLimitsUpdated(update):
             guard update.limitId == nil || update.limitId == "codex" else { return }
@@ -134,38 +141,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if id == pendingRateLimitRequestId {
-                readTimeoutTimer?.invalidate()
-                readTimeoutTimer = nil
                 pendingRateLimitRequestId = nil
-                isRefreshing = false
+            }
+            if id == pendingTokenUsageRequestId {
+                pendingTokenUsageRequestId = nil
             }
             failureMessage = "Codex could not read usage: \(String(message.prefix(160)))"
-            render()
+            finishRefreshIfComplete()
 
-        case .response, .ignored:
+        case let .response(id):
+            if id == pendingTokenUsageRequestId {
+                pendingTokenUsageRequestId = nil
+                finishRefreshIfComplete()
+            } else if id == pendingRateLimitRequestId {
+                pendingRateLimitRequestId = nil
+                failureMessage = "Codex returned no rate-limit data."
+                finishRefreshIfComplete()
+            }
+
+        case .ignored:
             break
         }
     }
 
-    private func requestRateLimits() {
-        guard isInitialized, pendingRateLimitRequestId == nil else { return }
+    private func requestUsage() {
+        guard
+            isInitialized,
+            pendingRateLimitRequestId == nil,
+            pendingTokenUsageRequestId == nil
+        else { return }
 
-        let requestId = nextRequestId
-        nextRequestId += 1
-        pendingRateLimitRequestId = requestId
+        let rateLimitRequestId = nextRequestId
+        let tokenUsageRequestId = nextRequestId + 1
+        nextRequestId += 2
+        pendingRateLimitRequestId = rateLimitRequestId
+        pendingTokenUsageRequestId = tokenUsageRequestId
         isRefreshing = true
         failureMessage = nil
         render()
-        connection?.readRateLimits(id: requestId)
+        connection?.readRateLimits(id: rateLimitRequestId)
+        connection?.readTokenUsage(id: tokenUsageRequestId)
 
         readTimeoutTimer?.invalidate()
         readTimeoutTimer = Timer.scheduledTimer(
             timeInterval: 20,
             target: self,
-            selector: #selector(rateLimitReadTimedOut),
+            selector: #selector(usageReadTimedOut),
             userInfo: nil,
             repeats: false
         )
+    }
+
+    private func finishRefreshIfComplete() {
+        guard pendingRateLimitRequestId == nil, pendingTokenUsageRequestId == nil else {
+            render()
+            return
+        }
+
+        readTimeoutTimer?.invalidate()
+        readTimeoutTimer = nil
+        isRefreshing = false
+        render()
     }
 
     private func scheduleNotificationRefresh() {
@@ -186,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         readTimeoutTimer?.invalidate()
         notificationRefreshTimer?.invalidate()
         pendingRateLimitRequestId = nil
+        pendingTokenUsageRequestId = nil
         isInitialized = false
         isRefreshing = false
         connection?.stop()
@@ -209,6 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func render() {
         usageMenu.render(
             snapshot: snapshot,
+            todayTokens: todayTokens,
             lastUpdated: lastUpdated,
             failureMessage: failureMessage,
             isRefreshing: isRefreshing
@@ -231,19 +269,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reconnectTimer?.invalidate()
         reconnectTimer = nil
         if isInitialized {
-            requestRateLimits()
+            requestUsage()
         } else {
             startConnection()
         }
     }
 
-    @objc private func pollRateLimits() {
-        requestRateLimits()
+    @objc private func pollUsage() {
+        requestUsage()
     }
 
     @objc private func refreshAfterNotification() {
         notificationRefreshTimer = nil
-        requestRateLimits()
+        requestUsage()
     }
 
     @objc private func reconnect() {
@@ -256,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         failAndReconnect("The Codex app-server did not initialize in time.")
     }
 
-    @objc private func rateLimitReadTimedOut() {
+    @objc private func usageReadTimedOut() {
         readTimeoutTimer = nil
         failAndReconnect("The Codex usage request timed out.")
     }

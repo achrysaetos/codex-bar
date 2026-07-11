@@ -11,6 +11,7 @@ final class UsageMenu: NSObject {
     private let primaryResetItem = UsageMenu.informationalItem()
     private let secondaryUsageItem = UsageMenu.informationalItem()
     private let secondaryResetItem = UsageMenu.informationalItem()
+    private let tokensTodayItem = UsageMenu.informationalItem()
     private let lastUpdatedItem = UsageMenu.informationalItem()
     private let connectionStatusItem = UsageMenu.informationalItem()
     private let refreshItem: NSMenuItem
@@ -33,6 +34,8 @@ final class UsageMenu: NSObject {
         menu.addItem(secondaryUsageItem)
         menu.addItem(secondaryResetItem)
         menu.addItem(.separator())
+        menu.addItem(tokensTodayItem)
+        menu.addItem(.separator())
         menu.addItem(lastUpdatedItem)
         menu.addItem(connectionStatusItem)
         menu.addItem(.separator())
@@ -53,6 +56,7 @@ final class UsageMenu: NSObject {
 
     func render(
         snapshot: RateLimitSnapshot?,
+        todayTokens: Int64?,
         lastUpdated: Date?,
         failureMessage: String?,
         isRefreshing: Bool
@@ -61,7 +65,7 @@ final class UsageMenu: NSObject {
         let secondary = snapshot?.secondary
         let primaryRemaining = primary?.remainingPercent
         let secondaryRemaining = secondary?.remainingPercent
-        let isStale = failureMessage != nil && snapshot != nil
+        let isStale = failureMessage != nil && (snapshot != nil || todayTokens != nil)
 
         statusItem.button?.title = statusTitle(
             primaryRemaining: primaryRemaining,
@@ -82,11 +86,16 @@ final class UsageMenu: NSObject {
             fallbackValue: snapshot == nil ? "Loading…" : "Unavailable"
         )
         secondaryResetItem.title = "Resets: \(resetTimeFormatter.string(epochSeconds: secondary?.resetsAt))"
+        tokensTodayItem.title = tokensTodayTitle(
+            todayTokens,
+            isLoading: failureMessage == nil && (isRefreshing || snapshot == nil)
+        )
         lastUpdatedItem.title = lastUpdatedTitle(lastUpdated, isStale: isStale)
         renderConnectionStatus(
             snapshot: snapshot,
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
+            todayTokens: todayTokens,
             failureMessage: failureMessage,
             isRefreshing: isRefreshing
         )
@@ -96,6 +105,7 @@ final class UsageMenu: NSObject {
         let accessibilityDescription = spokenStatus(
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
+            todayTokens: todayTokens,
             hasSnapshot: snapshot != nil,
             failureMessage: failureMessage,
             isStale: isStale
@@ -148,10 +158,22 @@ final class UsageMenu: NSObject {
         return "Last updated: \(timestamp)\(isStale ? " (stale)" : "")"
     }
 
+    private func tokensTodayTitle(_ todayTokens: Int64?, isLoading: Bool) -> String {
+        guard let todayTokens else {
+            return "Tokens today: \(isLoading ? "Loading…" : "Unavailable")"
+        }
+        let formattedTokens = NumberFormatter.localizedString(
+            from: NSNumber(value: todayTokens),
+            number: .decimal
+        )
+        return "Tokens today: \(formattedTokens)"
+    }
+
     private func renderConnectionStatus(
         snapshot: RateLimitSnapshot?,
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
+        todayTokens: Int64?,
         failureMessage: String?,
         isRefreshing: Bool
     ) {
@@ -167,6 +189,9 @@ final class UsageMenu: NSObject {
         } else if primaryRemaining == nil || secondaryRemaining == nil {
             connectionStatusItem.title = "Some quota windows are unavailable."
             connectionStatusItem.isHidden = false
+        } else if todayTokens == nil {
+            connectionStatusItem.title = "Today's token usage is unavailable."
+            connectionStatusItem.isHidden = false
         } else {
             connectionStatusItem.isHidden = true
         }
@@ -175,6 +200,7 @@ final class UsageMenu: NSObject {
     private func spokenStatus(
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
+        todayTokens: Int64?,
         hasSnapshot: Bool,
         failureMessage: String?,
         isStale: Bool
@@ -185,6 +211,15 @@ final class UsageMenu: NSObject {
         }
         if let secondaryRemaining {
             parts.append("\(secondaryRemaining) percent remaining in the weekly window")
+        }
+        if let todayTokens {
+            let formattedTokens = NumberFormatter.localizedString(
+                from: NSNumber(value: todayTokens),
+                number: .decimal
+            )
+            parts.append("\(formattedTokens) tokens used today")
+        } else if hasSnapshot {
+            parts.append("today's token usage is unavailable")
         }
         if primaryRemaining == nil, secondaryRemaining == nil {
             if let failureMessage {

@@ -23,7 +23,7 @@ The menu-bar text shows percentage remaining:
 5h 13% · W 30%
 ```
 
-Open the menu for reset times, last-update status, and **Refresh Now**.
+Open the menu for reset times, tokens used today, last-update status, and **Refresh Now**.
 
 ## Verify
 
@@ -34,4 +34,4 @@ swift build -c release
 
 ## Protocol
 
-The integration follows OpenAI's [Codex app-server reference](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): initialize the JSONL stdio connection, call `account/rateLimits/read`, and merge `account/rateLimits/updated` notifications.
+The integration follows OpenAI's [Codex app-server reference](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): initialize the JSONL stdio connection, read `account/rateLimits/read` and `account/usage/read`, and merge `account/rateLimits/updated` notifications.

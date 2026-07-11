@@ -10,6 +10,9 @@ final class AppServerConnection: @unchecked Sendable {
     }
 
     private let eventReceiver: @MainActor @Sendable (Event) -> Void
+    private let executableURL: URL
+    private let arguments: [String]
+    private let shutdownGracePeriod: TimeInterval
     private let ioQueue = DispatchQueue(label: "com.codexbar.app-server-io")
     private let messageDecoder = AppServerMessageDecoder()
     private var lineBuffer = JSONLineBuffer()
@@ -20,7 +23,15 @@ final class AppServerConnection: @unchecked Sendable {
     private var recentErrorOutput = Data()
     private var isStopping = false
 
-    init(eventReceiver: @escaping @MainActor @Sendable (Event) -> Void) {
+    init(
+        executableURL: URL = URL(fileURLWithPath: "/usr/bin/env"),
+        arguments: [String] = ["codex", "app-server", "--stdio"],
+        shutdownGracePeriod: TimeInterval = 1,
+        eventReceiver: @escaping @MainActor @Sendable (Event) -> Void
+    ) {
+        self.executableURL = executableURL
+        self.arguments = arguments
+        self.shutdownGracePeriod = shutdownGracePeriod
         self.eventReceiver = eventReceiver
     }
 
@@ -42,6 +53,10 @@ final class AppServerConnection: @unchecked Sendable {
         send(#"{"method":"account/rateLimits/read","id":\#(id),"params":null}"#)
     }
 
+    func readTokenUsage(id: Int) {
+        send(#"{"method":"account/usage/read","id":\#(id),"params":null}"#)
+    }
+
     func stop() {
         ioQueue.async { [weak self] in
             self?.stopOnIOQueue()
@@ -55,18 +70,8 @@ final class AppServerConnection: @unchecked Sendable {
             return process
         }
 
-        guard let runningProcess, runningProcess.isRunning else { return }
-        runningProcess.terminate()
-
-        let deadline = Date().addingTimeInterval(1)
-        while runningProcess.isRunning, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.02)
-        }
-
-        if runningProcess.isRunning {
-            kill(runningProcess.processIdentifier, SIGKILL)
-        }
-        runningProcess.waitUntilExit()
+        guard let runningProcess else { return }
+        terminateAndWait(runningProcess)
     }
 
     private func startOnIOQueue() {
@@ -77,8 +82,8 @@ final class AppServerConnection: @unchecked Sendable {
         let outputPipe = Pipe()
         let errorPipe = Pipe()
 
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["codex", "app-server", "--stdio"]
+        process.executableURL = executableURL
+        process.arguments = arguments
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
         process.standardError = errorPipe
@@ -135,7 +140,18 @@ final class AppServerConnection: @unchecked Sendable {
     private func receiveOutput(_ data: Data) {
         guard !data.isEmpty else { return }
 
-        for line in lineBuffer.append(data) {
+        let lines: [Data]
+        do {
+            lines = try lineBuffer.append(data)
+        } catch {
+            emit(.failed(
+                userMessage: "Codex Bar received an oversized response.",
+                details: String(describing: error)
+            ))
+            return
+        }
+
+        for line in lines {
             do {
                 emit(.message(try messageDecoder.decode(line)))
             } catch {
@@ -173,9 +189,23 @@ final class AppServerConnection: @unchecked Sendable {
     private func stopOnIOQueue() {
         isStopping = true
         detachReadHandlers()
-        if process?.isRunning == true {
-            process?.terminate()
+        guard let runningProcess = process else { return }
+        terminateAndWait(runningProcess)
+    }
+
+    private func terminateAndWait(_ runningProcess: Process) {
+        guard runningProcess.isRunning else { return }
+        runningProcess.terminate()
+
+        let deadline = Date().addingTimeInterval(shutdownGracePeriod)
+        while runningProcess.isRunning, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
         }
+
+        if runningProcess.isRunning {
+            kill(runningProcess.processIdentifier, SIGKILL)
+        }
+        runningProcess.waitUntilExit()
     }
 
     private func detachReadHandlers() {

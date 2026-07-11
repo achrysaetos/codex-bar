@@ -18,5 +18,9 @@ let package = Package(
             name: "CodexBarCoreTests",
             dependencies: ["CodexBarCore"]
         ),
+        .testTarget(
+            name: "CodexBarTests",
+            dependencies: ["CodexBar"]
+        ),
     ]
 )

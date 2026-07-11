@@ -30,6 +30,31 @@ import Testing
     #expect(message == .rateLimitsUpdated(RateLimitSnapshot(primary: RateLimitWindow(usedPercent: 88))))
 }
 
+@Test func tokenUsageResponseDecodesDailyBuckets() throws {
+    let json = #"{"id":8,"result":{"summary":{"lifetimeTokens":1234},"dailyUsageBuckets":[{"startDate":"2026-07-10","tokens":200},{"startDate":"2026-07-11","tokens":345}]}}"#
+
+    let message = try AppServerMessageDecoder().decode(Data(json.utf8))
+
+    #expect(message == .tokenUsageResponse(
+        id: 8,
+        usage: AccountTokenUsage(dailyUsageBuckets: [
+            DailyTokenUsage(startDate: "2026-07-10", tokens: 200),
+            DailyTokenUsage(startDate: "2026-07-11", tokens: 345),
+        ])
+    ))
+}
+
+@Test func tokenUsageResponsePreservesUnavailableDailyBuckets() throws {
+    let json = #"{"id":8,"result":{"summary":{},"dailyUsageBuckets":null}}"#
+
+    let message = try AppServerMessageDecoder().decode(Data(json.utf8))
+
+    #expect(message == .tokenUsageResponse(
+        id: 8,
+        usage: AccountTokenUsage(dailyUsageBuckets: nil)
+    ))
+}
+
 @Test func protocolErrorsPreserveActionableMessage() throws {
     let json = #"{"id":3,"error":{"code":-32000,"message":"Authentication required"}}"#
 
