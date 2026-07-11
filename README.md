@@ -1,0 +1,37 @@
+# Codex Bar
+
+Codex Bar is a dependency-free macOS menu-bar utility that shows the remaining quota in your Codex five-hour and weekly windows. It uses your existing Codex CLI login through the official `codex app-server --stdio` protocol.
+
+## Requirements
+
+- macOS 13 or later
+- Swift 6 / Xcode Command Line Tools
+- Codex CLI available on `PATH`
+- A ChatGPT account signed in through `codex login`
+
+## Run
+
+```sh
+./codex-bar
+```
+
+The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item or read `~/.codex/auth.json` directly.
+
+The menu-bar text shows percentage remaining:
+
+```text
+5h 13% · W 30%
+```
+
+Open the menu for reset times, last-update status, and **Refresh Now**.
+
+## Verify
+
+```sh
+swift test
+swift build -c release
+```
+
+## Protocol
+
+The integration follows OpenAI's [Codex app-server reference](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): initialize the JSONL stdio connection, call `account/rateLimits/read`, and merge `account/rateLimits/updated` notifications.
