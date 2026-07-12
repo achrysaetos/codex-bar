@@ -60,4 +60,5 @@ import Testing
 
     #expect(formatter.string(epochSeconds: 1_704_164_640) == "Jan 2, 2024 at 3:04 AM")
     #expect(formatter.string(epochSeconds: nil) == "Unknown")
+    #expect(formatter.timeString(epochSeconds: 1_704_164_640) == "3:04 AM")
 }

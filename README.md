@@ -20,7 +20,7 @@ The first run builds the release executable. Codex Bar stays out of the Dock and
 The menu-bar text shows percentage remaining:
 
 ```text
-5h 13% · W 30%
+5-hour 13% · Weekly 30%
 ```
 
 Open the menu for reset times, tokens used today, last-update status, and **Refresh Now**.

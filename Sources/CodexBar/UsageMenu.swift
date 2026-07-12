@@ -12,7 +12,6 @@ final class UsageMenu: NSObject {
     private let secondaryUsageItem = UsageMenu.informationalItem()
     private let secondaryResetItem = UsageMenu.informationalItem()
     private let tokensTodayItem = UsageMenu.informationalItem()
-    private let lastUpdatedItem = UsageMenu.informationalItem()
     private let connectionStatusItem = UsageMenu.informationalItem()
     private let refreshItem: NSMenuItem
 
@@ -35,8 +34,6 @@ final class UsageMenu: NSObject {
         menu.addItem(secondaryResetItem)
         menu.addItem(.separator())
         menu.addItem(tokensTodayItem)
-        menu.addItem(.separator())
-        menu.addItem(lastUpdatedItem)
         menu.addItem(connectionStatusItem)
         menu.addItem(.separator())
 
@@ -86,11 +83,12 @@ final class UsageMenu: NSObject {
             fallbackValue: snapshot == nil ? "Loading…" : "Unavailable"
         )
         secondaryResetItem.title = "Resets: \(resetTimeFormatter.string(epochSeconds: secondary?.resetsAt))"
-        tokensTodayItem.title = tokensTodayTitle(
-            todayTokens,
-            isLoading: failureMessage == nil && (isRefreshing || snapshot == nil)
+        tokensTodayItem.title = usageSummaryTitle(
+            todayTokens: todayTokens,
+            lastUpdated: lastUpdated,
+            isLoading: failureMessage == nil && (isRefreshing || snapshot == nil),
+            isStale: isStale
         )
-        lastUpdatedItem.title = lastUpdatedTitle(lastUpdated, isStale: isStale)
         renderConnectionStatus(
             snapshot: snapshot,
             primaryRemaining: primaryRemaining,
@@ -106,6 +104,7 @@ final class UsageMenu: NSObject {
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
             todayTokens: todayTokens,
+            lastUpdated: lastUpdated,
             hasSnapshot: snapshot != nil,
             failureMessage: failureMessage,
             isStale: isStale
@@ -124,11 +123,11 @@ final class UsageMenu: NSObject {
         let staleSuffix = isStale ? " · stale" : ""
         switch (primaryRemaining, secondaryRemaining) {
         case let (.some(primaryPercent), .some(secondaryPercent)):
-            return "5h \(primaryPercent)% · W \(secondaryPercent)%\(staleSuffix)"
+            return "5-hour \(primaryPercent)% · Weekly \(secondaryPercent)%\(staleSuffix)"
         case let (.some(primaryPercent), nil):
-            return "5h \(primaryPercent)%\(staleSuffix)"
+            return "5-hour \(primaryPercent)%\(staleSuffix)"
         case let (nil, .some(secondaryPercent)):
-            return "W \(secondaryPercent)%\(staleSuffix)"
+            return "Weekly \(secondaryPercent)%\(staleSuffix)"
         case (nil, nil) where hasFailure:
             return "Codex unavailable"
         case (nil, nil) where hasSnapshot:
@@ -150,23 +149,19 @@ final class UsageMenu: NSObject {
         return "\(name): \(remainingPercent)% remaining"
     }
 
-    private func lastUpdatedTitle(_ lastUpdated: Date?, isStale: Bool) -> String {
-        guard let lastUpdated else { return "Last updated: Never" }
-        let timestamp = resetTimeFormatter.string(
-            epochSeconds: Int64(lastUpdated.timeIntervalSince1970)
-        )
-        return "Last updated: \(timestamp)\(isStale ? " (stale)" : "")"
-    }
-
-    private func tokensTodayTitle(_ todayTokens: Int64?, isLoading: Bool) -> String {
-        guard let todayTokens else {
-            return "Tokens today: \(isLoading ? "Loading…" : "Unavailable")"
-        }
-        let formattedTokens = NumberFormatter.localizedString(
-            from: NSNumber(value: todayTokens),
-            number: .decimal
-        )
-        return "Tokens today: \(formattedTokens)"
+    private func usageSummaryTitle(
+        todayTokens: Int64?,
+        lastUpdated: Date?,
+        isLoading: Bool,
+        isStale: Bool
+    ) -> String {
+        let tokenCount = todayTokens.map {
+            NumberFormatter.localizedString(from: NSNumber(value: $0), number: .decimal)
+        } ?? (isLoading ? "Loading…" : "Unavailable")
+        let updatedTime = lastUpdated.map {
+            resetTimeFormatter.timeString(epochSeconds: Int64($0.timeIntervalSince1970))
+        } ?? "—"
+        return "Tokens: \(tokenCount) · Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
     }
 
     private func renderConnectionStatus(
@@ -201,6 +196,7 @@ final class UsageMenu: NSObject {
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
         todayTokens: Int64?,
+        lastUpdated: Date?,
         hasSnapshot: Bool,
         failureMessage: String?,
         isStale: Bool
@@ -220,6 +216,12 @@ final class UsageMenu: NSObject {
             parts.append("\(formattedTokens) tokens used today")
         } else if hasSnapshot {
             parts.append("today's token usage is unavailable")
+        }
+        if let lastUpdated {
+            let updatedTime = resetTimeFormatter.timeString(
+                epochSeconds: Int64(lastUpdated.timeIntervalSince1970)
+            )
+            parts.append("updated at \(updatedTime)")
         }
         if primaryRemaining == nil, secondaryRemaining == nil {
             if let failureMessage {

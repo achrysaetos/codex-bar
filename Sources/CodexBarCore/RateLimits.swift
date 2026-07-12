@@ -99,11 +99,18 @@ public struct ResetTimeFormatter: Sendable {
 
     public func string(epochSeconds: Int64?) -> String {
         guard let epochSeconds else { return "Unknown" }
+        return string(epochSeconds: epochSeconds, dateStyle: .medium)
+    }
 
+    public func timeString(epochSeconds: Int64) -> String {
+        string(epochSeconds: epochSeconds, dateStyle: .none)
+    }
+
+    private func string(epochSeconds: Int64, dateStyle: DateFormatter.Style) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = timeZone
-        formatter.dateStyle = .medium
+        formatter.dateStyle = dateStyle
         formatter.timeStyle = .short
         return formatter
             .string(from: Date(timeIntervalSince1970: TimeInterval(epochSeconds)))
