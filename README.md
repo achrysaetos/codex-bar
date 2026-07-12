@@ -9,6 +9,13 @@ Codex Bar is a dependency-free macOS menu-bar utility that shows the remaining q
 - Codex CLI available on `PATH`
 - A ChatGPT account signed in through `codex login`
 
+## Verify
+
+```sh
+swift test
+swift build -c release
+```
+
 ## Run
 
 ```sh
@@ -24,13 +31,6 @@ The menu-bar text shows percentage remaining:
 ```
 
 Open the menu for reset times, tokens used today, last-update status, and **Refresh Now**.
-
-## Verify
-
-```sh
-swift test
-swift build -c release
-```
 
 ## Protocol
 
