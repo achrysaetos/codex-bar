@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var reconnectTimer: Timer?
     private var notificationRefreshTimer: Timer?
     private var pollTimer: Timer?
+    private var countdownTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         usageMenu = UsageMenu(
@@ -38,6 +39,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             timeInterval: 300,
             target: self,
             selector: #selector(pollUsage),
+            userInfo: nil,
+            repeats: true
+        )
+        countdownTimer = Timer.scheduledTimer(
+            timeInterval: 60,
+            target: self,
+            selector: #selector(updateCountdown),
             userInfo: nil,
             repeats: true
         )
@@ -253,12 +261,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    @objc private func updateCountdown() {
+        render()
+    }
+
     private func invalidateTimers() {
         initializationTimeoutTimer?.invalidate()
         readTimeoutTimer?.invalidate()
         reconnectTimer?.invalidate()
         notificationRefreshTimer?.invalidate()
         pollTimer?.invalidate()
+        countdownTimer?.invalidate()
     }
 
     private func log(_ details: String) {

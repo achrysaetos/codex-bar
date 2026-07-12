@@ -106,6 +106,20 @@ public struct ResetTimeFormatter: Sendable {
         string(epochSeconds: epochSeconds, dateStyle: .none)
     }
 
+    public func countdownString(resetEpochSeconds: Int64?, now: Date = Date()) -> String? {
+        guard let resetEpochSeconds else { return nil }
+
+        let remainingSeconds = max(
+            0,
+            TimeInterval(resetEpochSeconds) - now.timeIntervalSince1970
+        )
+        let remainingMinutes = Int(ceil(remainingSeconds / 60))
+        let hours = remainingMinutes / 60
+        let minutes = remainingMinutes % 60
+
+        return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
+    }
+
     private func string(epochSeconds: Int64, dateStyle: DateFormatter.Style) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale

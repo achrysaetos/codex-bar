@@ -62,15 +62,15 @@ final class UsageMenu: NSObject {
         let secondary = snapshot?.secondary
         let primaryRemaining = primary?.remainingPercent
         let secondaryRemaining = secondary?.remainingPercent
-        let primaryResetTime = primary?.resetsAt.map {
-            resetTimeFormatter.timeString(epochSeconds: $0)
-        }
+        let primaryResetCountdown = resetTimeFormatter.countdownString(
+            resetEpochSeconds: primary?.resetsAt
+        )
         let isStale = failureMessage != nil && (snapshot != nil || todayTokens != nil)
 
         statusItem.button?.title = statusTitle(
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
-            primaryResetTime: primaryResetTime,
+            primaryResetCountdown: primaryResetCountdown,
             hasSnapshot: snapshot != nil,
             hasFailure: failureMessage != nil,
             isStale: isStale
@@ -107,7 +107,7 @@ final class UsageMenu: NSObject {
         let accessibilityDescription = spokenStatus(
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
-            primaryResetTime: primaryResetTime,
+            primaryResetCountdown: primaryResetCountdown,
             todayTokens: todayTokens,
             lastUpdated: lastUpdated,
             hasSnapshot: snapshot != nil,
@@ -121,13 +121,13 @@ final class UsageMenu: NSObject {
     private func statusTitle(
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
-        primaryResetTime: String?,
+        primaryResetCountdown: String?,
         hasSnapshot: Bool,
         hasFailure: Bool,
         isStale: Bool
     ) -> String {
         let staleSuffix = isStale ? " · stale" : ""
-        let resetSuffix = primaryResetTime.map { " · reset \($0)" } ?? ""
+        let resetSuffix = primaryResetCountdown.map { " · resets in \($0)" } ?? ""
         switch (primaryRemaining, secondaryRemaining) {
         case let (.some(primaryPercent), .some(secondaryPercent)):
             return "5-hour \(primaryPercent)%\(resetSuffix) · Weekly \(secondaryPercent)%\(staleSuffix)"
@@ -202,7 +202,7 @@ final class UsageMenu: NSObject {
     private func spokenStatus(
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
-        primaryResetTime: String?,
+        primaryResetCountdown: String?,
         todayTokens: Int64?,
         lastUpdated: Date?,
         hasSnapshot: Bool,
@@ -212,8 +212,8 @@ final class UsageMenu: NSObject {
         var parts = ["Codex usage"]
         if let primaryRemaining {
             parts.append("\(primaryRemaining) percent remaining in the five-hour window")
-            if let primaryResetTime {
-                parts.append("five-hour window resets at \(primaryResetTime)")
+            if let primaryResetCountdown {
+                parts.append("five-hour window resets in \(primaryResetCountdown)")
             }
         }
         if let secondaryRemaining {
