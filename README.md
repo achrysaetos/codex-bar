@@ -24,10 +24,10 @@ swift build -c release
 
 The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item or read `~/.codex/auth.json` directly.
 
-The menu-bar text shows percentage remaining:
+The menu-bar text shows remaining quota and reset countdowns:
 
 ```text
-5-hour 13% · resets in 4h 25m · Weekly 30%
+13% (4h 25m) · 30% (1d 7h)
 ```
 
 Open the menu for reset times, tokens used today, last-update status, and **Refresh Now**.

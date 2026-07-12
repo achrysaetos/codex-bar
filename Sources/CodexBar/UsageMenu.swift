@@ -65,12 +65,16 @@ final class UsageMenu: NSObject {
         let primaryResetCountdown = resetTimeFormatter.countdownString(
             resetEpochSeconds: primary?.resetsAt
         )
+        let secondaryResetCountdown = resetTimeFormatter.countdownString(
+            resetEpochSeconds: secondary?.resetsAt
+        )
         let isStale = failureMessage != nil && (snapshot != nil || todayTokens != nil)
 
-        statusItem.button?.title = statusTitle(
+        statusItem.button?.title = Self.statusTitle(
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
             primaryResetCountdown: primaryResetCountdown,
+            secondaryResetCountdown: secondaryResetCountdown,
             hasSnapshot: snapshot != nil,
             hasFailure: failureMessage != nil,
             isStale: isStale
@@ -108,6 +112,7 @@ final class UsageMenu: NSObject {
             primaryRemaining: primaryRemaining,
             secondaryRemaining: secondaryRemaining,
             primaryResetCountdown: primaryResetCountdown,
+            secondaryResetCountdown: secondaryResetCountdown,
             todayTokens: todayTokens,
             lastUpdated: lastUpdated,
             hasSnapshot: snapshot != nil,
@@ -118,23 +123,31 @@ final class UsageMenu: NSObject {
         statusItem.button?.toolTip = accessibilityDescription
     }
 
-    private func statusTitle(
+    static func statusTitle(
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
         primaryResetCountdown: String?,
+        secondaryResetCountdown: String?,
         hasSnapshot: Bool,
         hasFailure: Bool,
         isStale: Bool
     ) -> String {
         let staleSuffix = isStale ? " · stale" : ""
-        let resetSuffix = primaryResetCountdown.map { " · resets in \($0)" } ?? ""
-        switch (primaryRemaining, secondaryRemaining) {
-        case let (.some(primaryPercent), .some(secondaryPercent)):
-            return "5-hour \(primaryPercent)%\(resetSuffix) · Weekly \(secondaryPercent)%\(staleSuffix)"
-        case let (.some(primaryPercent), nil):
-            return "5-hour \(primaryPercent)%\(resetSuffix)\(staleSuffix)"
-        case let (nil, .some(secondaryPercent)):
-            return "Weekly \(secondaryPercent)%\(staleSuffix)"
+        let primaryStatus = statusSegment(
+            remainingPercent: primaryRemaining,
+            resetCountdown: primaryResetCountdown
+        )
+        let secondaryStatus = statusSegment(
+            remainingPercent: secondaryRemaining,
+            resetCountdown: secondaryResetCountdown
+        )
+        switch (primaryStatus, secondaryStatus) {
+        case let (.some(primaryStatus), .some(secondaryStatus)):
+            return "\(primaryStatus) · \(secondaryStatus)\(staleSuffix)"
+        case let (.some(primaryStatus), nil):
+            return "\(primaryStatus)\(staleSuffix)"
+        case let (nil, .some(secondaryStatus)):
+            return "\(secondaryStatus)\(staleSuffix)"
         case (nil, nil) where hasFailure:
             return "Codex unavailable"
         case (nil, nil) where hasSnapshot:
@@ -142,6 +155,15 @@ final class UsageMenu: NSObject {
         case (nil, nil):
             return "Codex …"
         }
+    }
+
+    private static func statusSegment(
+        remainingPercent: Int?,
+        resetCountdown: String?
+    ) -> String? {
+        guard let remainingPercent else { return nil }
+        guard let resetCountdown else { return "\(remainingPercent)%" }
+        return "\(remainingPercent)% (\(resetCountdown))"
     }
 
     private func usageTitle(
@@ -203,6 +225,7 @@ final class UsageMenu: NSObject {
         primaryRemaining: Int?,
         secondaryRemaining: Int?,
         primaryResetCountdown: String?,
+        secondaryResetCountdown: String?,
         todayTokens: Int64?,
         lastUpdated: Date?,
         hasSnapshot: Bool,
@@ -218,6 +241,9 @@ final class UsageMenu: NSObject {
         }
         if let secondaryRemaining {
             parts.append("\(secondaryRemaining) percent remaining in the weekly window")
+            if let secondaryResetCountdown {
+                parts.append("weekly window resets in \(secondaryResetCountdown)")
+            }
         }
         if let todayTokens {
             let formattedTokens = NumberFormatter.localizedString(

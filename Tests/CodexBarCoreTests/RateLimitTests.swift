@@ -63,10 +63,14 @@ import Testing
     #expect(formatter.timeString(epochSeconds: 1_704_164_640) == "3:04 AM")
 }
 
-@Test func resetCountdownRoundsUpAndHandlesBoundaryValues() {
+@Test func resetCountdownUsesCompactUnitsForItsScale() {
     let formatter = ResetTimeFormatter()
     let now = Date(timeIntervalSince1970: 1_700_000_000)
 
+    #expect(formatter.countdownString(
+        resetEpochSeconds: 1_700_115_140,
+        now: now
+    ) == "1d 7h")
     #expect(formatter.countdownString(
         resetEpochSeconds: 1_700_015_841,
         now: now
@@ -78,7 +82,11 @@ import Testing
     #expect(formatter.countdownString(
         resetEpochSeconds: 1_700_014_400,
         now: now
-    ) == "4h 0m")
+    ) == "4h")
+    #expect(formatter.countdownString(
+        resetEpochSeconds: 1_700_086_400,
+        now: now
+    ) == "1d")
     #expect(formatter.countdownString(resetEpochSeconds: 1_700_000_000, now: now) == "0m")
     #expect(formatter.countdownString(resetEpochSeconds: 1_699_999_999, now: now) == "0m")
     #expect(formatter.countdownString(resetEpochSeconds: nil, now: now) == nil)

@@ -114,10 +114,17 @@ public struct ResetTimeFormatter: Sendable {
             TimeInterval(resetEpochSeconds) - now.timeIntervalSince1970
         )
         let remainingMinutes = Int(ceil(remainingSeconds / 60))
-        let hours = remainingMinutes / 60
+        let days = remainingMinutes / (24 * 60)
+        let hours = (remainingMinutes % (24 * 60)) / 60
         let minutes = remainingMinutes % 60
 
-        return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
+        if days > 0 {
+            return hours > 0 ? "\(days)d \(hours)h" : "\(days)d"
+        }
+        if hours > 0 {
+            return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+        }
+        return "\(minutes)m"
     }
 
     private func string(epochSeconds: Int64, dateStyle: DateFormatter.Style) -> String {
