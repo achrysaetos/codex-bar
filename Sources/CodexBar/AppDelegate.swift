@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let reconnectDelays: [TimeInterval] = [2, 5, 15, 30, 60]
 
     private var usageMenu: UsageMenu!
+    private let ccusageReader = CCUsageReader()
 
     private var connection: AppServerConnection?
     private var connectionId = UUID()
@@ -15,10 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingRateLimitRequestId: Int?
     private var pendingTokenUsageRequestId: Int?
     private var snapshot: RateLimitSnapshot?
-    private var todayTokens: Int64?
+    private var accountTodayTokens: Int64?
+    private var localTodayTokens: Int64?
     private var lastUpdated: Date?
     private var failureMessage: String?
     private var isRefreshing = false
+    private var isLocalUsageRefreshing = false
     private var reconnectAttempt = 0
 
     private var initializationTimeoutTimer: Timer?
@@ -35,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         render()
         startConnection()
+        requestLocalTokenUsage()
         pollTimer = Timer.scheduledTimer(
             timeInterval: 300,
             target: self,
@@ -53,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         invalidateTimers()
+        ccusageReader.cancel()
         connection?.stopAndWait()
     }
 
@@ -65,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pendingRateLimitRequestId = nil
         pendingTokenUsageRequestId = nil
         isInitialized = false
-        isRefreshing = snapshot != nil || todayTokens != nil
+        isRefreshing = snapshot != nil || accountTodayTokens != nil
         failureMessage = isRefreshing ? "Reconnecting to Codex…" : nil
         render()
 
@@ -130,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case let .tokenUsageResponse(id, usage):
             guard id == pendingTokenUsageRequestId else { return }
             pendingTokenUsageRequestId = nil
-            todayTokens = usage.tokensUsed(on: Date())
+            accountTodayTokens = usage.tokensUsed(on: Date())
             lastUpdated = Date()
             reconnectAttempt = 0
             finishRefreshIfComplete()
@@ -223,6 +228,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    private func requestLocalTokenUsage() {
+        guard !isLocalUsageRefreshing else { return }
+        isLocalUsageRefreshing = true
+        render()
+        ccusageReader.read { [weak self] result in
+            guard let self else { return }
+            isLocalUsageRefreshing = false
+            switch result {
+            case let .success(tokens):
+                localTodayTokens = tokens
+                lastUpdated = Date()
+            case let .failure(error):
+                log("Local token usage unavailable: \(error)")
+            }
+            render()
+        }
+    }
+
     private func failAndReconnect(_ message: String) {
         guard reconnectTimer == nil else { return }
 
@@ -252,12 +275,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func render() {
+        let tokenUsage = TokenUsageSnapshot.preferred(
+            localTokens: localTodayTokens,
+            accountTokens: accountTodayTokens
+        )
         usageMenu.render(
             snapshot: snapshot,
-            todayTokens: todayTokens,
+            tokenUsage: tokenUsage,
             lastUpdated: lastUpdated,
             failureMessage: failureMessage,
-            isRefreshing: isRefreshing
+            isRefreshing: isRefreshing || isLocalUsageRefreshing
         )
     }
 
@@ -281,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshNow() {
         reconnectTimer?.invalidate()
         reconnectTimer = nil
+        requestLocalTokenUsage()
         if isInitialized {
             requestUsage()
         } else {
@@ -290,6 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func pollUsage() {
         requestUsage()
+        requestLocalTokenUsage()
     }
 
     @objc private func refreshAfterNotification() {

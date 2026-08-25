@@ -53,7 +53,7 @@ final class UsageMenu: NSObject {
 
     func render(
         snapshot: RateLimitSnapshot?,
-        todayTokens: Int64?,
+        tokenUsage: TokenUsageSnapshot?,
         lastUpdated: Date?,
         failureMessage: String?,
         isRefreshing: Bool
@@ -68,6 +68,7 @@ final class UsageMenu: NSObject {
         let secondaryResetCountdown = resetTimeFormatter.countdownString(
             resetEpochSeconds: secondary?.resetsAt
         )
+        let todayTokens = tokenUsage?.tokens
         let isStale = failureMessage != nil && (snapshot != nil || todayTokens != nil)
 
         statusItem.button?.title = Self.statusTitle(
@@ -91,8 +92,8 @@ final class UsageMenu: NSObject {
             fallbackValue: snapshot == nil ? "Loading…" : "Unavailable"
         )
         secondaryResetItem.title = "Resets: \(resetTimeFormatter.string(epochSeconds: secondary?.resetsAt))"
-        tokensTodayItem.title = usageSummaryTitle(
-            todayTokens: todayTokens,
+        tokensTodayItem.title = Self.usageSummaryTitle(
+            tokenUsage: tokenUsage,
             lastUpdated: lastUpdated,
             isLoading: failureMessage == nil && (isRefreshing || snapshot == nil),
             isStale: isStale
@@ -178,19 +179,20 @@ final class UsageMenu: NSObject {
         return "\(name): \(remainingPercent)% remaining"
     }
 
-    private func usageSummaryTitle(
-        todayTokens: Int64?,
+    static func usageSummaryTitle(
+        tokenUsage: TokenUsageSnapshot?,
         lastUpdated: Date?,
         isLoading: Bool,
         isStale: Bool
     ) -> String {
-        let tokenCount = todayTokens.map {
-            NumberFormatter.localizedString(from: NSNumber(value: $0), number: .decimal)
+        let tokenCount = tokenUsage.map {
+            NumberFormatter.localizedString(from: NSNumber(value: $0.tokens), number: .decimal)
         } ?? (isLoading ? "Loading…" : "Unavailable")
+        let sourceLabel = tokenUsage?.source == .local ? " (local)" : ""
         let updatedTime = lastUpdated.map {
-            resetTimeFormatter.timeString(epochSeconds: Int64($0.timeIntervalSince1970))
+            ResetTimeFormatter().timeString(epochSeconds: Int64($0.timeIntervalSince1970))
         } ?? "—"
-        return "Tokens: \(tokenCount) · Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
+        return "Tokens\(sourceLabel): \(tokenCount) · Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
     }
 
     private func renderConnectionStatus(

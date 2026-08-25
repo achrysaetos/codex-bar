@@ -12,3 +12,12 @@ import Testing
         isStale: false
     ) == "13% (4h 25m) · 30% (1d 7h)")
 }
+
+@Test @MainActor func usageSummaryLabelsLocalTokenCounts() {
+    #expect(UsageMenu.usageSummaryTitle(
+        tokenUsage: TokenUsageSnapshot(tokens: 1_234, source: .local),
+        lastUpdated: nil,
+        isLoading: false,
+        isStale: false
+    ) == "Tokens (local): 1,234 · Updated at —")
+}

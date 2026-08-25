@@ -1,6 +1,6 @@
 # Codex Bar
 
-Codex Bar is a dependency-free macOS menu-bar utility that shows the remaining quota in your Codex five-hour and weekly windows. It uses your existing Codex CLI login through the official `codex app-server --stdio` protocol.
+Codex Bar is a lightweight macOS menu-bar utility that shows the remaining quota in your Codex five-hour and weekly windows. It uses your existing Codex CLI login through the official `codex app-server --stdio` protocol.
 
 ## Requirements
 
@@ -8,6 +8,7 @@ Codex Bar is a dependency-free macOS menu-bar utility that shows the remaining q
 - Swift 6 / Xcode Command Line Tools
 - Codex CLI available on `PATH`
 - A ChatGPT account signed in through `codex login`
+- Bun for immediate local token usage (optional)
 
 ## Verify
 
@@ -31,6 +32,8 @@ The menu-bar text shows remaining quota and reset countdowns:
 ```
 
 Open the menu for reset times, tokens used today, last-update status, and **Refresh Now**.
+
+Token usage prefers the larger of the official account total and the local total reported by pinned `ccusage@20.0.20`. Local usage reads `~/.codex` on launch, every five minutes, and on manual refresh; it does not include work from other machines or cloud tasks. If Bun or ccusage is unavailable, Codex Bar continues using the official account total.
 
 ## Protocol
 
