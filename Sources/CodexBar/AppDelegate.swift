@@ -16,9 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingRateLimitRequestId: Int?
     private var pendingTokenUsageRequestId: Int?
     private var snapshot: RateLimitSnapshot?
-    private var accountTodayTokens: Int64?
-    private var localTodayTokens: Int64?
-    private var lastUpdated: Date?
+    private var accountTokenUsage: TokenUsageSnapshot?
+    private var localTokenUsage: TokenUsageSnapshot?
     private var failureMessage: String?
     private var isRefreshing = false
     private var isLocalUsageRefreshing = false
@@ -57,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         invalidateTimers()
-        ccusageReader.cancel()
+        ccusageReader.cancelAndWait()
         connection?.stopAndWait()
     }
 
@@ -70,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pendingRateLimitRequestId = nil
         pendingTokenUsageRequestId = nil
         isInitialized = false
-        isRefreshing = snapshot != nil || accountTodayTokens != nil
+        isRefreshing = snapshot != nil || accountTokenUsage != nil
         failureMessage = isRefreshing ? "Reconnecting to Codex…" : nil
         render()
 
@@ -128,22 +127,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard id == pendingRateLimitRequestId else { return }
             pendingRateLimitRequestId = nil
             snapshot = newSnapshot
-            lastUpdated = Date()
             reconnectAttempt = 0
             finishRefreshIfComplete()
 
         case let .tokenUsageResponse(id, usage):
             guard id == pendingTokenUsageRequestId else { return }
             pendingTokenUsageRequestId = nil
-            accountTodayTokens = usage.tokensUsed(on: Date())
-            lastUpdated = Date()
+            if let dailyUsageBuckets = usage.dailyUsageBuckets {
+                let now = Date()
+                let tokensByDate = Dictionary(
+                    dailyUsageBuckets.map { ($0.startDate, $0.tokens) },
+                    uniquingKeysWith: { _, newest in newest }
+                )
+                if let totals = TokenUsageTotals.rolling(tokensByDate: tokensByDate, on: now) {
+                    accountTokenUsage = TokenUsageSnapshot(
+                        totals: totals,
+                        source: .account,
+                        reportingDate: now,
+                        updatedAt: now
+                    )
+                }
+            }
             reconnectAttempt = 0
             finishRefreshIfComplete()
 
         case let .rateLimitsUpdated(update):
             guard update.limitId == nil || update.limitId == "codex" else { return }
             snapshot = snapshot?.merging(update) ?? update
-            lastUpdated = Date()
             failureMessage = nil
             render()
             scheduleNotificationRefresh()
@@ -236,9 +246,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             isLocalUsageRefreshing = false
             switch result {
-            case let .success(tokens):
-                localTodayTokens = tokens
-                lastUpdated = Date()
+            case let .success(measurement):
+                let now = Date()
+                localTokenUsage = TokenUsageSnapshot(
+                    totals: measurement.totals,
+                    source: .local,
+                    reportingDate: measurement.reportingDate,
+                    updatedAt: now
+                )
             case let .failure(error):
                 log("Local token usage unavailable: \(error)")
             }
@@ -276,13 +291,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func render() {
         let tokenUsage = TokenUsageSnapshot.preferred(
-            localTokens: localTodayTokens,
-            accountTokens: accountTodayTokens
+            local: localTokenUsage,
+            account: accountTokenUsage
         )
         usageMenu.render(
             snapshot: snapshot,
             tokenUsage: tokenUsage,
-            lastUpdated: lastUpdated,
             failureMessage: failureMessage,
             isRefreshing: isRefreshing || isLocalUsageRefreshing
         )

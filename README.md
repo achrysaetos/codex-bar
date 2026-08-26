@@ -31,9 +31,14 @@ The menu-bar text shows remaining quota and reset countdowns:
 13% (4h 25m) · 30% (1d 7h)
 ```
 
-Open the menu for reset times, tokens used today, last-update status, and **Refresh Now**.
+Open the menu for reset times, rolling token usage, last-update status, and **Refresh Now**:
 
-Token usage prefers the larger of the official account total and the local total reported by pinned `ccusage@20.0.20`. Local usage reads `~/.codex` on launch, every five minutes, and on manual refresh; it does not include work from other machines or cloud tasks. If Bun or ccusage is unavailable, Codex Bar continues using the official account total.
+```text
+Tokens: 368.1M (d) · 671.5M (w) · 3.2B (m)
+Updated at 9:41 AM
+```
+
+The `d`, `w`, and `m` values cover today, the rolling last 7 days, and the rolling last 30 days. Token usage prefers the local totals reported by pinned `ccusage@20.0.20`; the official Codex account buckets are used only as a fallback. Local usage reads `~/.codex` on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
 
 ## Protocol
 

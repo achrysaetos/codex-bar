@@ -1,43 +1,57 @@
+import Darwin
 import Foundation
 import Testing
 @testable import CodexBar
 
-@Test func ccusageReportReadsTotalTokens() throws {
-    let data = Data(#"{"daily":[],"totals":{"totalTokens":123456}}"#.utf8)
+@Test func ccusageReportCalculatesRollingDayWeekAndMonthTotals() throws {
+    let data = Data(#"{"daily":[{"date":"2026-08-25","totalTokens":2000},{"date":"2026-08-24","totalTokens":3000},{"date":"2026-08-19","totalTokens":4000},{"date":"2026-08-18","totalTokens":8000},{"date":"2026-07-27","totalTokens":16000},{"date":"2026-07-26","totalTokens":32000}]}"#.utf8)
+    let calendar = testCalendar()
 
-    #expect(try CCUsageReport.tokens(from: data) == 123_456)
+    #expect(try CCUsageReport.totals(
+        from: data,
+        on: testDate(year: 2026, month: 8, day: 25, calendar: calendar),
+        calendar: calendar
+    ) == TokenUsageTotals(day: 2_000, week: 9_000, month: 33_000))
 }
 
 @Test func ccusageInvocationIsPinnedAndOffline() {
-    #expect(CCUsageReader.defaultArguments(timeZoneIdentifier: "America/Chicago") == [
+    let calendar = testCalendar()
+
+    #expect(CCUsageReader.defaultArguments(
+        on: testDate(year: 2026, month: 8, day: 25, calendar: calendar),
+        calendar: calendar
+    ) == [
         "bunx", "ccusage@20.0.20", "codex", "daily",
-        "--last", "1", "--json", "--offline", "--no-cost",
-        "--timezone", "America/Chicago",
+        "--since", "20260727", "--until", "20260825",
+        "--json", "--offline", "--no-cost", "--timezone", "America/Chicago",
     ])
 }
 
 @Test func ccusageReportRejectsNegativeTokens() {
-    let data = Data(#"{"totals":{"totalTokens":-1}}"#.utf8)
+    let data = Data(#"{"daily":[{"date":"2026-08-25","totalTokens":-1}]}"#.utf8)
 
     #expect(throws: CCUsageReader.Failure.invalidOutput) {
-        try CCUsageReport.tokens(from: data)
+        try CCUsageReport.totals(from: data, on: Date())
     }
 }
 
 @Test func ccusageReaderReturnsParsedTokens() async {
+    let reportingDate = testDate(year: 2026, month: 8, day: 25)
     let reader = CCUsageReader(
         executableURL: URL(fileURLWithPath: "/bin/sh"),
-        arguments: ["-c", #"printf '{"totals":{"totalTokens":789}}'"#],
+        arguments: ["-c", #"printf '{"daily":[{"date":"2026-08-25","totalTokens":789}]}'"#],
+        now: { reportingDate },
         timeout: 1
     )
 
     let result = await read(using: reader)
 
-    guard case let .success(tokens) = result else {
+    guard case let .success(measurement) = result else {
         Issue.record("Expected ccusage to succeed")
         return
     }
-    #expect(tokens == 789)
+    #expect(measurement.totals == TokenUsageTotals(day: 789, week: 789, month: 789))
+    #expect(measurement.reportingDate == reportingDate)
 }
 
 @Test func ccusageReaderReportsNonzeroExit() async {
@@ -75,30 +89,155 @@ import Testing
     #expect(startedAt.duration(to: clock.now) < .seconds(1))
 }
 
-@Test func preferredTokenUsageUsesTheLargestAvailableTotal() {
-    #expect(TokenUsageSnapshot.preferred(localTokens: 200, accountTokens: 100) == .init(
-        tokens: 200,
-        source: .local
-    ))
-    #expect(TokenUsageSnapshot.preferred(localTokens: 100, accountTokens: 200) == .init(
-        tokens: 200,
-        source: .account
-    ))
-    #expect(TokenUsageSnapshot.preferred(localTokens: nil, accountTokens: 100) == .init(
-        tokens: 100,
-        source: .account
-    ))
-    #expect(TokenUsageSnapshot.preferred(localTokens: 100, accountTokens: nil) == .init(
-        tokens: 100,
-        source: .local
-    ))
-    #expect(TokenUsageSnapshot.preferred(localTokens: nil, accountTokens: nil) == nil)
+@Test func ccusageReaderCanBeCancelledBeforeProcessPublication() async {
+    let reader = CCUsageReader(
+        executableURL: URL(fileURLWithPath: "/bin/sh"),
+        arguments: ["-c", "exec sleep 5"],
+        timeout: 10
+    )
+
+    let result = await withCheckedContinuation { continuation in
+        reader.read { result in
+            continuation.resume(returning: result)
+        }
+        reader.cancelAndWait()
+    }
+
+    #expect(result == .failure(.cancelled))
 }
 
-private func read(using reader: CCUsageReader) async -> Result<Int64, CCUsageReader.Failure> {
+@Test func ccusageReaderForceKillsDescendantsThatRetainStandardOutput() async throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let pidFile = directory.appendingPathComponent("child-pid")
+    let reader = CCUsageReader(
+        executableURL: URL(fileURLWithPath: "/bin/sh"),
+        arguments: [
+            "-c",
+            #"trap '' TERM; (trap '' TERM; sleep 5) & echo $! > "$1"; wait"#,
+            "ccusage-test",
+            pidFile.path,
+        ],
+        timeout: 0.05,
+        shutdownGracePeriod: 0.05
+    )
+
+    let clock = ContinuousClock()
+    let startedAt = clock.now
+    let result = await read(using: reader)
+
+    #expect(result == .failure(.timedOut))
+    #expect(startedAt.duration(to: clock.now) < .seconds(1))
+    let pidText = try String(contentsOf: pidFile, encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let childPID = try #require(pid_t(pidText))
+    defer {
+        if kill(childPID, 0) == 0 {
+            kill(childPID, SIGKILL)
+        }
+    }
+    #expect(await processExited(childPID))
+}
+
+@Test func ccusageReaderRejectsOversizedOutputWithoutBufferingIndefinitely() async {
+    let reader = CCUsageReader(
+        executableURL: URL(fileURLWithPath: "/usr/bin/yes"),
+        arguments: [],
+        timeout: 5
+    )
+
+    let clock = ContinuousClock()
+    let startedAt = clock.now
+    let result = await read(using: reader)
+
+    #expect(result == .failure(.invalidOutput))
+    #expect(startedAt.duration(to: clock.now) < .seconds(1))
+}
+
+@Test func preferredTokenUsageAlwaysUsesCurrentLocalSnapshot() {
+    let calendar = testCalendar()
+    let reportingDate = testDate(year: 2026, month: 8, day: 25, calendar: calendar)
+    let localUpdatedAt = reportingDate.addingTimeInterval(60)
+    let local = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 100, week: 200, month: 300),
+        source: .local,
+        reportingDate: reportingDate,
+        updatedAt: localUpdatedAt
+    )
+    let account = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 900, week: 1_000, month: 1_100),
+        source: .account,
+        reportingDate: reportingDate,
+        updatedAt: reportingDate.addingTimeInterval(120)
+    )
+
+    #expect(TokenUsageSnapshot.preferred(
+        local: local,
+        account: account,
+        on: reportingDate,
+        calendar: calendar
+    ) == local)
+}
+
+@Test func preferredTokenUsageRejectsPreviousDaySnapshots() {
+    let calendar = testCalendar()
+    let today = testDate(year: 2026, month: 8, day: 25, calendar: calendar)
+    let yesterday = testDate(year: 2026, month: 8, day: 24, calendar: calendar)
+    let local = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 900, week: 1_000, month: 1_100),
+        source: .local,
+        reportingDate: yesterday,
+        updatedAt: yesterday
+    )
+    let account = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 100, week: 200, month: 300),
+        source: .account,
+        reportingDate: today,
+        updatedAt: today
+    )
+
+    #expect(TokenUsageSnapshot.preferred(
+        local: local,
+        account: account,
+        on: today,
+        calendar: calendar
+    ) == account)
+}
+
+private func read(
+    using reader: CCUsageReader
+) async -> Result<CCUsageMeasurement, CCUsageReader.Failure> {
     await withCheckedContinuation { continuation in
         reader.read { result in
             continuation.resume(returning: result)
         }
     }
+}
+
+private func testCalendar() -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+    return calendar
+}
+
+private func testDate(
+    year: Int,
+    month: Int,
+    day: Int,
+    calendar: Calendar = testCalendar()
+) -> Date {
+    calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+}
+
+private func processExited(_ pid: pid_t, timeout: Duration = .seconds(1)) async -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while clock.now < deadline {
+        if kill(pid, 0) == -1, errno == ESRCH { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return kill(pid, 0) == -1 && errno == ESRCH
 }

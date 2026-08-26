@@ -11,7 +11,8 @@ final class UsageMenu: NSObject {
     private let primaryResetItem = UsageMenu.informationalItem()
     private let secondaryUsageItem = UsageMenu.informationalItem()
     private let secondaryResetItem = UsageMenu.informationalItem()
-    private let tokensTodayItem = UsageMenu.informationalItem()
+    private let tokenUsageItem = UsageMenu.informationalItem()
+    private let tokensUpdatedItem = UsageMenu.informationalItem()
     private let connectionStatusItem = UsageMenu.informationalItem()
     private let refreshItem: NSMenuItem
 
@@ -33,7 +34,8 @@ final class UsageMenu: NSObject {
         menu.addItem(secondaryUsageItem)
         menu.addItem(secondaryResetItem)
         menu.addItem(.separator())
-        menu.addItem(tokensTodayItem)
+        menu.addItem(tokenUsageItem)
+        menu.addItem(tokensUpdatedItem)
         menu.addItem(connectionStatusItem)
         menu.addItem(.separator())
 
@@ -54,7 +56,6 @@ final class UsageMenu: NSObject {
     func render(
         snapshot: RateLimitSnapshot?,
         tokenUsage: TokenUsageSnapshot?,
-        lastUpdated: Date?,
         failureMessage: String?,
         isRefreshing: Bool
     ) {
@@ -68,7 +69,7 @@ final class UsageMenu: NSObject {
         let secondaryResetCountdown = resetTimeFormatter.countdownString(
             resetEpochSeconds: secondary?.resetsAt
         )
-        let todayTokens = tokenUsage?.tokens
+        let todayTokens = tokenUsage?.totals.day
         let isStale = failureMessage != nil && (snapshot != nil || todayTokens != nil)
 
         statusItem.button?.title = Self.statusTitle(
@@ -92,10 +93,13 @@ final class UsageMenu: NSObject {
             fallbackValue: snapshot == nil ? "Loading…" : "Unavailable"
         )
         secondaryResetItem.title = "Resets: \(resetTimeFormatter.string(epochSeconds: secondary?.resetsAt))"
-        tokensTodayItem.title = Self.usageSummaryTitle(
+        tokenUsageItem.title = Self.usageSummaryTitle(
             tokenUsage: tokenUsage,
-            lastUpdated: lastUpdated,
-            isLoading: failureMessage == nil && (isRefreshing || snapshot == nil),
+            isLoading: failureMessage == nil && (isRefreshing || snapshot == nil)
+        )
+        tokensUpdatedItem.title = Self.updatedTitle(
+            lastUpdated: tokenUsage?.updatedAt,
+            formatter: resetTimeFormatter,
             isStale: isStale
         )
         renderConnectionStatus(
@@ -114,8 +118,7 @@ final class UsageMenu: NSObject {
             secondaryRemaining: secondaryRemaining,
             primaryResetCountdown: primaryResetCountdown,
             secondaryResetCountdown: secondaryResetCountdown,
-            todayTokens: todayTokens,
-            lastUpdated: lastUpdated,
+            tokenUsage: tokenUsage,
             hasSnapshot: snapshot != nil,
             failureMessage: failureMessage,
             isStale: isStale
@@ -181,18 +184,48 @@ final class UsageMenu: NSObject {
 
     static func usageSummaryTitle(
         tokenUsage: TokenUsageSnapshot?,
+        locale: Locale = .current,
+        isLoading: Bool
+    ) -> String {
+        guard let tokenUsage else {
+            return "Tokens: \(isLoading ? "Loading…" : "Unavailable")"
+        }
+        return "Tokens: \(compactTokenCount(tokenUsage.totals.day, locale: locale)) (d) · "
+            + "\(compactTokenCount(tokenUsage.totals.week, locale: locale)) (w) · "
+            + "\(compactTokenCount(tokenUsage.totals.month, locale: locale)) (m)"
+    }
+
+    static func updatedTitle(
         lastUpdated: Date?,
-        isLoading: Bool,
+        formatter: ResetTimeFormatter = ResetTimeFormatter(),
         isStale: Bool
     ) -> String {
-        let tokenCount = tokenUsage.map {
-            NumberFormatter.localizedString(from: NSNumber(value: $0.tokens), number: .decimal)
-        } ?? (isLoading ? "Loading…" : "Unavailable")
-        let sourceLabel = tokenUsage?.source == .local ? " (local)" : ""
         let updatedTime = lastUpdated.map {
-            ResetTimeFormatter().timeString(epochSeconds: Int64($0.timeIntervalSince1970))
+            formatter.timeString(epochSeconds: Int64($0.timeIntervalSince1970))
         } ?? "—"
-        return "Tokens\(sourceLabel): \(tokenCount) · Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
+        return "Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
+    }
+
+    private static func compactTokenCount(_ tokens: Int64, locale: Locale) -> String {
+        let divisor: Double
+        let suffix: String
+        switch tokens {
+        case 1_000_000_000...:
+            divisor = 1_000_000_000
+            suffix = "B"
+        case 1_000_000...:
+            divisor = 1_000_000
+            suffix = "M"
+        case 1_000...:
+            divisor = 1_000
+            suffix = "K"
+        default:
+            return NumberFormatter.localizedString(
+                from: NSNumber(value: tokens),
+                number: .decimal
+            )
+        }
+        return String(format: "%.1f%@", locale: locale, Double(tokens) / divisor, suffix)
     }
 
     private func renderConnectionStatus(
@@ -228,8 +261,7 @@ final class UsageMenu: NSObject {
         secondaryRemaining: Int?,
         primaryResetCountdown: String?,
         secondaryResetCountdown: String?,
-        todayTokens: Int64?,
-        lastUpdated: Date?,
+        tokenUsage: TokenUsageSnapshot?,
         hasSnapshot: Bool,
         failureMessage: String?,
         isStale: Bool
@@ -247,16 +279,15 @@ final class UsageMenu: NSObject {
                 parts.append("weekly window resets in \(secondaryResetCountdown)")
             }
         }
-        if let todayTokens {
-            let formattedTokens = NumberFormatter.localizedString(
-                from: NSNumber(value: todayTokens),
-                number: .decimal
-            )
-            parts.append("\(formattedTokens) tokens used today")
+        if let tokenUsage {
+            let source = tokenUsage.source == .local ? "local" : "account"
+            parts.append("\(tokenUsage.totals.day) \(source) tokens used today")
+            parts.append("\(tokenUsage.totals.week) tokens used in the last 7 days")
+            parts.append("\(tokenUsage.totals.month) tokens used in the last 30 days")
         } else if hasSnapshot {
             parts.append("today's token usage is unavailable")
         }
-        if let lastUpdated {
+        if let lastUpdated = tokenUsage?.updatedAt {
             let updatedTime = resetTimeFormatter.timeString(
                 epochSeconds: Int64(lastUpdated.timeIntervalSince1970)
             )
