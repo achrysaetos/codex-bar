@@ -12,7 +12,6 @@ final class UsageMenu: NSObject {
     private let secondaryUsageItem = UsageMenu.informationalItem()
     private let secondaryResetItem = UsageMenu.informationalItem()
     private let tokenUsageItem = UsageMenu.informationalItem()
-    private let tokensUpdatedItem = UsageMenu.informationalItem()
     private let connectionStatusItem = UsageMenu.informationalItem()
     private let refreshItem: NSMenuItem
 
@@ -35,7 +34,6 @@ final class UsageMenu: NSObject {
         menu.addItem(secondaryResetItem)
         menu.addItem(.separator())
         menu.addItem(tokenUsageItem)
-        menu.addItem(tokensUpdatedItem)
         menu.addItem(connectionStatusItem)
         menu.addItem(.separator())
 
@@ -97,11 +95,6 @@ final class UsageMenu: NSObject {
             tokenUsage: tokenUsage,
             isLoading: failureMessage == nil && (isRefreshing || snapshot == nil)
         )
-        tokensUpdatedItem.title = Self.updatedTitle(
-            tokenUsage: tokenUsage,
-            formatter: resetTimeFormatter,
-            accountDataIsStale: failureMessage != nil
-        )
         renderConnectionStatus(
             snapshot: snapshot,
             primaryRemaining: primaryRemaining,
@@ -111,7 +104,12 @@ final class UsageMenu: NSObject {
             isRefreshing: isRefreshing
         )
 
-        refreshItem.title = isRefreshing ? "Refreshing…" : "Refresh Now"
+        refreshItem.title = Self.refreshTitle(
+            tokenUsage: tokenUsage,
+            formatter: resetTimeFormatter,
+            accountDataIsStale: failureMessage != nil,
+            isRefreshing: isRefreshing
+        )
         refreshItem.isEnabled = !isRefreshing
         let accessibilityDescription = spokenStatus(
             primaryRemaining: primaryRemaining,
@@ -195,16 +193,18 @@ final class UsageMenu: NSObject {
             + "\(compactTokenCount(tokenUsage.totals.month, locale: locale)) (m)"
     }
 
-    static func updatedTitle(
+    static func refreshTitle(
         tokenUsage: TokenUsageSnapshot?,
         formatter: ResetTimeFormatter = ResetTimeFormatter(),
-        accountDataIsStale: Bool
+        accountDataIsStale: Bool,
+        isRefreshing: Bool
     ) -> String {
+        if isRefreshing { return "Refreshing…" }
         let updatedTime = tokenUsage.map {
             formatter.timeString(epochSeconds: Int64($0.updatedAt.timeIntervalSince1970))
         } ?? "—"
         let isStale = accountDataIsStale && tokenUsage?.source == .account
-        return "Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
+        return "Refresh Now (last updated at \(updatedTime)\(isStale ? ", stale" : ""))"
     }
 
     private static func compactTokenCount(_ tokens: Int64, locale: Locale) -> String {

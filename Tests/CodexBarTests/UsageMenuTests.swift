@@ -45,7 +45,7 @@ import Testing
     ) == "Tokens: 1.0M (d) · 1.0B (w) · 999 (m)")
 }
 
-@Test @MainActor func updatedTimeAppearsOnItsOwnLine() {
+@Test @MainActor func refreshTitleIncludesLastUpdatedTime() {
     let formatter = ResetTimeFormatter(
         locale: Locale(identifier: "en_US_POSIX"),
         timeZone: TimeZone(secondsFromGMT: 0)!
@@ -58,14 +58,15 @@ import Testing
         updatedAt: timestamp
     )
 
-    #expect(UsageMenu.updatedTitle(
+    #expect(UsageMenu.refreshTitle(
         tokenUsage: local,
         formatter: formatter,
-        accountDataIsStale: true
-    ) == "Updated at 3:04 AM")
+        accountDataIsStale: true,
+        isRefreshing: false
+    ) == "Refresh Now (last updated at 3:04 AM)")
 }
 
-@Test @MainActor func accountFailureMarksOnlyAccountTokenTimestampStale() {
+@Test @MainActor func refreshTitleMarksStaleAccountTimestamp() {
     let formatter = ResetTimeFormatter(
         locale: Locale(identifier: "en_US_POSIX"),
         timeZone: TimeZone(secondsFromGMT: 0)!
@@ -78,9 +79,10 @@ import Testing
         updatedAt: timestamp
     )
 
-    #expect(UsageMenu.updatedTitle(
+    #expect(UsageMenu.refreshTitle(
         tokenUsage: account,
         formatter: formatter,
-        accountDataIsStale: true
-    ) == "Updated at 3:04 AM (stale)")
+        accountDataIsStale: true,
+        isRefreshing: false
+    ) == "Refresh Now (last updated at 3:04 AM, stale)")
 }
