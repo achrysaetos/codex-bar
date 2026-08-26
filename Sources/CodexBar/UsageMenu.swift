@@ -98,9 +98,9 @@ final class UsageMenu: NSObject {
             isLoading: failureMessage == nil && (isRefreshing || snapshot == nil)
         )
         tokensUpdatedItem.title = Self.updatedTitle(
-            lastUpdated: tokenUsage?.updatedAt,
+            tokenUsage: tokenUsage,
             formatter: resetTimeFormatter,
-            isStale: isStale
+            accountDataIsStale: failureMessage != nil
         )
         renderConnectionStatus(
             snapshot: snapshot,
@@ -196,13 +196,14 @@ final class UsageMenu: NSObject {
     }
 
     static func updatedTitle(
-        lastUpdated: Date?,
+        tokenUsage: TokenUsageSnapshot?,
         formatter: ResetTimeFormatter = ResetTimeFormatter(),
-        isStale: Bool
+        accountDataIsStale: Bool
     ) -> String {
-        let updatedTime = lastUpdated.map {
-            formatter.timeString(epochSeconds: Int64($0.timeIntervalSince1970))
+        let updatedTime = tokenUsage.map {
+            formatter.timeString(epochSeconds: Int64($0.updatedAt.timeIntervalSince1970))
         } ?? "—"
+        let isStale = accountDataIsStale && tokenUsage?.source == .account
         return "Updated at \(updatedTime)\(isStale ? " (stale)" : "")"
     }
 
@@ -220,12 +221,20 @@ final class UsageMenu: NSObject {
             divisor = 1_000
             suffix = "K"
         default:
-            return NumberFormatter.localizedString(
-                from: NSNumber(value: tokens),
-                number: .decimal
-            )
+            let formatter = NumberFormatter()
+            formatter.locale = locale
+            formatter.numberStyle = .decimal
+            return formatter.string(from: NSNumber(value: tokens)) ?? "\(tokens)"
         }
-        return String(format: "%.1f%@", locale: locale, Double(tokens) / divisor, suffix)
+        let scaledTokens = Double(tokens) / divisor
+        let roundedTokens = (scaledTokens * 10).rounded() / 10
+        if roundedTokens >= 1_000, suffix == "K" {
+            return String(format: "%.1fM", locale: locale, Double(tokens) / 1_000_000)
+        }
+        if roundedTokens >= 1_000, suffix == "M" {
+            return String(format: "%.1fB", locale: locale, Double(tokens) / 1_000_000_000)
+        }
+        return String(format: "%.1f%@", locale: locale, scaledTokens, suffix)
     }
 
     private func renderConnectionStatus(

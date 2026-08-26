@@ -30,15 +30,57 @@ import Testing
     ) == "Tokens: 123.4K (d) · 1.2M (w) · 3.3B (m)")
 }
 
+@Test @MainActor func compactTokenCountsPromoteAcrossRoundingBoundaries() {
+    let snapshot = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 999_999, week: 999_999_999, month: 999),
+        source: .local,
+        reportingDate: Date(),
+        updatedAt: Date()
+    )
+
+    #expect(UsageMenu.usageSummaryTitle(
+        tokenUsage: snapshot,
+        locale: Locale(identifier: "en_US_POSIX"),
+        isLoading: false
+    ) == "Tokens: 1.0M (d) · 1.0B (w) · 999 (m)")
+}
+
 @Test @MainActor func updatedTimeAppearsOnItsOwnLine() {
     let formatter = ResetTimeFormatter(
         locale: Locale(identifier: "en_US_POSIX"),
         timeZone: TimeZone(secondsFromGMT: 0)!
     )
+    let timestamp = Date(timeIntervalSince1970: 1_704_164_640)
+    let local = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 1, week: 1, month: 1),
+        source: .local,
+        reportingDate: timestamp,
+        updatedAt: timestamp
+    )
 
     #expect(UsageMenu.updatedTitle(
-        lastUpdated: Date(timeIntervalSince1970: 1_704_164_640),
+        tokenUsage: local,
         formatter: formatter,
-        isStale: false
+        accountDataIsStale: true
     ) == "Updated at 3:04 AM")
+}
+
+@Test @MainActor func accountFailureMarksOnlyAccountTokenTimestampStale() {
+    let formatter = ResetTimeFormatter(
+        locale: Locale(identifier: "en_US_POSIX"),
+        timeZone: TimeZone(secondsFromGMT: 0)!
+    )
+    let timestamp = Date(timeIntervalSince1970: 1_704_164_640)
+    let account = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 1, week: 1, month: 1),
+        source: .account,
+        reportingDate: timestamp,
+        updatedAt: timestamp
+    )
+
+    #expect(UsageMenu.updatedTitle(
+        tokenUsage: account,
+        formatter: formatter,
+        accountDataIsStale: true
+    ) == "Updated at 3:04 AM (stale)")
 }

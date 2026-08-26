@@ -145,7 +145,6 @@ final class CCUsageReader: @unchecked Sendable {
     private let stateLock = NSLock()
     private var isScheduled = false
     private var isCancelled = false
-    private var process: Process?
 
     init(
         executableURL: URL = URL(fileURLWithPath: "/usr/bin/env"),
@@ -194,7 +193,6 @@ final class CCUsageReader: @unchecked Sendable {
             let result = run()
             stateLock.lock()
             isScheduled = false
-            process = nil
             stateLock.unlock()
             Task { @MainActor in completion(result) }
         }
@@ -203,11 +201,7 @@ final class CCUsageReader: @unchecked Sendable {
     func cancelAndWait() {
         stateLock.lock()
         isCancelled = true
-        let runningProcess = process
         stateLock.unlock()
-        if let runningProcess {
-            terminateProcessTree(runningProcess)
-        }
         queue.sync {}
     }
 
@@ -215,76 +209,36 @@ final class CCUsageReader: @unchecked Sendable {
         guard !cancellationRequested else { return .failure(.cancelled) }
 
         let reportingDate = now()
-        let process = Process()
-        let outputPipe = Pipe()
-        process.executableURL = executableURL
-        process.arguments = arguments ?? Self.defaultArguments(
+        let invocationArguments = arguments ?? Self.defaultArguments(
             on: reportingDate,
             calendar: calendar
         )
-        process.standardOutput = outputPipe
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-        } catch {
+        guard let invocation = spawn(arguments: invocationArguments) else {
             return .failure(.couldNotStart)
         }
 
-        stateLock.lock()
-        self.process = process
-        let shouldCancel = isCancelled
-        stateLock.unlock()
-
-        if shouldCancel {
-            terminateProcessTree(process)
-        }
-
-        let timeoutState = TimeoutState()
-        let timeoutWork = DispatchWorkItem { [weak self, weak process] in
-            guard let self, let process, process.isRunning else { return }
-            timeoutState.markTimedOut()
-            terminateProcessTree(process)
-        }
-        DispatchQueue.global(qos: .utility).asyncAfter(
-            deadline: .now() + timeout,
-            execute: timeoutWork
-        )
-
-        let output: Data?
-        do {
-            output = try readOutput(
-                from: outputPipe.fileHandleForReading,
-                process: process
-            )
-        } catch {
-            terminateProcessTree(process)
-            output = nil
-        }
-        process.waitUntilExit()
-        timeoutWork.cancel()
-
-        if cancellationRequested {
+        let execution = execute(invocation)
+        switch execution {
+        case .cancelled:
             return .failure(.cancelled)
-        }
-        if timeoutState.didTimeOut {
+        case .timedOut:
             return .failure(.timedOut)
-        }
-        guard let output else { return .failure(.invalidOutput) }
-        guard process.terminationStatus == 0 else {
-            return .failure(.exitFailure(status: process.terminationStatus))
-        }
-        do {
-            return .success(CCUsageMeasurement(
-                totals: try CCUsageReport.totals(
-                    from: output,
-                    on: reportingDate,
-                    calendar: calendar
-                ),
-                reportingDate: reportingDate
-            ))
-        } catch {
+        case .invalidOutput:
             return .failure(.invalidOutput)
+        case let .completed(output, status):
+            guard status == 0 else { return .failure(.exitFailure(status: status)) }
+            do {
+                return .success(CCUsageMeasurement(
+                    totals: try CCUsageReport.totals(
+                        from: output,
+                        on: reportingDate,
+                        calendar: calendar
+                    ),
+                    reportingDate: reportingDate
+                ))
+            } catch {
+                return .failure(.invalidOutput)
+            }
         }
     }
 
@@ -304,83 +258,281 @@ final class CCUsageReader: @unchecked Sendable {
         return isCancelled
     }
 
-    private func readOutput(from fileHandle: FileHandle, process: Process) throws -> Data? {
-        var output = Data()
-        while let chunk = try fileHandle.read(upToCount: 65_536), !chunk.isEmpty {
-            guard output.count <= Self.maximumOutputBytes - chunk.count else {
-                terminateProcessTree(process)
-                return nil
-            }
-            output.append(chunk)
+    private func spawn(arguments: [String]) -> SpawnedInvocation? {
+        var descriptors = [Int32](repeating: -1, count: 2)
+        guard pipe(&descriptors) == 0 else { return nil }
+        let outputReadDescriptor = descriptors[0]
+        let outputWriteDescriptor = descriptors[1]
+        let nullDescriptor = open("/dev/null", O_RDWR)
+        guard nullDescriptor >= 0 else {
+            close(outputReadDescriptor)
+            close(outputWriteDescriptor)
+            return nil
         }
-        return output
+
+        var fileActions: posix_spawn_file_actions_t?
+        guard posix_spawn_file_actions_init(&fileActions) == 0 else {
+            close(outputReadDescriptor)
+            close(outputWriteDescriptor)
+            close(nullDescriptor)
+            return nil
+        }
+        var attributes: posix_spawnattr_t?
+        guard posix_spawnattr_init(&attributes) == 0 else {
+            posix_spawn_file_actions_destroy(&fileActions)
+            close(outputReadDescriptor)
+            close(outputWriteDescriptor)
+            close(nullDescriptor)
+            return nil
+        }
+        defer {
+            posix_spawn_file_actions_destroy(&fileActions)
+            posix_spawnattr_destroy(&attributes)
+        }
+
+        let actionsConfigured =
+            posix_spawn_file_actions_adddup2(&fileActions, nullDescriptor, STDIN_FILENO) == 0
+            && posix_spawn_file_actions_adddup2(
+                &fileActions,
+                outputWriteDescriptor,
+                STDOUT_FILENO
+            ) == 0
+            && posix_spawn_file_actions_adddup2(&fileActions, nullDescriptor, STDERR_FILENO) == 0
+            && posix_spawn_file_actions_addclose(&fileActions, outputReadDescriptor) == 0
+            && posix_spawn_file_actions_addclose(&fileActions, outputWriteDescriptor) == 0
+            && posix_spawn_file_actions_addclose(&fileActions, nullDescriptor) == 0
+        var defaultSignals = sigset_t()
+        sigemptyset(&defaultSignals)
+        sigaddset(&defaultSignals, SIGTERM)
+        sigaddset(&defaultSignals, SIGINT)
+        sigaddset(&defaultSignals, SIGHUP)
+        sigaddset(&defaultSignals, SIGPIPE)
+        var signalMask = sigset_t()
+        sigemptyset(&signalMask)
+        let spawnFlags = POSIX_SPAWN_SETPGROUP
+            | POSIX_SPAWN_SETSIGDEF
+            | POSIX_SPAWN_SETSIGMASK
+        let attributesConfigured =
+            posix_spawnattr_setflags(&attributes, Int16(spawnFlags)) == 0
+            && posix_spawnattr_setpgroup(&attributes, 0) == 0
+            && posix_spawnattr_setsigdefault(&attributes, &defaultSignals) == 0
+            && posix_spawnattr_setsigmask(&attributes, &signalMask) == 0
+        guard actionsConfigured, attributesConfigured else {
+            close(outputReadDescriptor)
+            close(outputWriteDescriptor)
+            close(nullDescriptor)
+            return nil
+        }
+
+        let argumentStrings = [executableURL.lastPathComponent] + arguments
+        let environmentStrings = ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
+        var processID: pid_t = 0
+        let spawnStatus = executableURL.path.withCString { executablePath in
+            withCStringArray(argumentStrings) { argumentPointers in
+                withCStringArray(environmentStrings) { environmentPointers in
+                    posix_spawn(
+                        &processID,
+                        executablePath,
+                        &fileActions,
+                        &attributes,
+                        argumentPointers,
+                        environmentPointers
+                    )
+                }
+            }
+        }
+        close(outputWriteDescriptor)
+        close(nullDescriptor)
+        guard spawnStatus == 0 else {
+            close(outputReadDescriptor)
+            return nil
+        }
+        return SpawnedInvocation(processGroupID: processID, outputDescriptor: outputReadDescriptor)
     }
 
-    private func terminateProcessTree(_ process: Process) {
-        let rootPID = process.processIdentifier
-        var descendants = descendantPIDs(of: rootPID)
-        descendants.forEach { kill($0, SIGTERM) }
-        if process.isRunning {
-            kill(rootPID, SIGTERM)
+    private func execute(_ invocation: SpawnedInvocation) -> InvocationExecution {
+        defer { close(invocation.outputDescriptor) }
+
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        var output = Data()
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        var waitStatus: Int32 = 0
+        var leaderReaped = false
+        var reachedEndOfOutput = false
+
+        while !leaderReaped || !reachedEndOfOutput {
+            if cancellationRequested {
+                terminateProcessGroup(
+                    invocation.processGroupID,
+                    waitStatus: &waitStatus,
+                    leaderReaped: &leaderReaped
+                )
+                return .cancelled
+            }
+            if ProcessInfo.processInfo.systemUptime >= deadline {
+                terminateProcessGroup(
+                    invocation.processGroupID,
+                    waitStatus: &waitStatus,
+                    leaderReaped: &leaderReaped
+                )
+                return .timedOut
+            }
+
+            if !leaderReaped {
+                let waitResult = waitpid(invocation.processGroupID, &waitStatus, WNOHANG)
+                if waitResult == invocation.processGroupID {
+                    leaderReaped = true
+                    if exitStatus(from: waitStatus) != 0 {
+                        terminateProcessGroup(
+                            invocation.processGroupID,
+                            waitStatus: &waitStatus,
+                            leaderReaped: &leaderReaped
+                        )
+                        return .completed(Data(), exitStatus(from: waitStatus))
+                    }
+                } else if waitResult == -1, errno != EINTR {
+                    terminateProcessGroup(
+                        invocation.processGroupID,
+                        waitStatus: &waitStatus,
+                        leaderReaped: &leaderReaped
+                    )
+                    return .invalidOutput
+                }
+            }
+
+            guard !reachedEndOfOutput else {
+                Thread.sleep(forTimeInterval: 0.01)
+                continue
+            }
+
+            var descriptor = pollfd(
+                fd: invocation.outputDescriptor,
+                events: Int16(POLLIN | POLLHUP),
+                revents: 0
+            )
+            let pollResult = poll(&descriptor, 1, 50)
+            if pollResult == -1 {
+                if errno == EINTR { continue }
+                terminateProcessGroup(
+                    invocation.processGroupID,
+                    waitStatus: &waitStatus,
+                    leaderReaped: &leaderReaped
+                )
+                return .invalidOutput
+            }
+            guard pollResult > 0 else { continue }
+
+            let bytesRead = buffer.withUnsafeMutableBytes { bytes in
+                Darwin.read(invocation.outputDescriptor, bytes.baseAddress, bytes.count)
+            }
+            if bytesRead == 0 {
+                reachedEndOfOutput = true
+            } else if bytesRead > 0 {
+                let count = Int(bytesRead)
+                guard output.count <= Self.maximumOutputBytes - count else {
+                    terminateProcessGroup(
+                        invocation.processGroupID,
+                        waitStatus: &waitStatus,
+                        leaderReaped: &leaderReaped
+                    )
+                    return .invalidOutput
+                }
+                output.append(contentsOf: buffer.prefix(count))
+            } else if errno != EINTR {
+                terminateProcessGroup(
+                    invocation.processGroupID,
+                    waitStatus: &waitStatus,
+                    leaderReaped: &leaderReaped
+                )
+                return .invalidOutput
+            }
         }
 
-        let deadline = Date().addingTimeInterval(shutdownGracePeriod)
-        while process.isRunning, Date() < deadline {
-            descendants.formUnion(descendantPIDs(of: rootPID))
+        return .completed(output, exitStatus(from: waitStatus))
+    }
+
+    private func terminateProcessGroup(
+        _ processGroupID: pid_t,
+        waitStatus: inout Int32,
+        leaderReaped: inout Bool
+    ) {
+        kill(-processGroupID, SIGTERM)
+        let deadline = ProcessInfo.processInfo.systemUptime + shutdownGracePeriod
+        while
+            processGroupExists(processGroupID),
+            ProcessInfo.processInfo.systemUptime < deadline
+        {
+            reapLeaderIfExited(
+                processGroupID,
+                waitStatus: &waitStatus,
+                leaderReaped: &leaderReaped
+            )
             Thread.sleep(forTimeInterval: 0.01)
         }
-
-        if process.isRunning {
-            descendants.formUnion(descendantPIDs(of: rootPID))
+        if processGroupExists(processGroupID) {
+            kill(-processGroupID, SIGKILL)
         }
-        descendants.forEach { kill($0, SIGKILL) }
-        if process.isRunning {
-            kill(rootPID, SIGKILL)
+        reapLeaderIfNeeded(
+            processGroupID,
+            waitStatus: &waitStatus,
+            leaderReaped: &leaderReaped
+        )
+    }
+
+    private func processGroupExists(_ processGroupID: pid_t) -> Bool {
+        if kill(-processGroupID, 0) == 0 { return true }
+        return errno == EPERM
+    }
+
+    private func reapLeaderIfNeeded(
+        _ processID: pid_t,
+        waitStatus: inout Int32,
+        leaderReaped: inout Bool
+    ) {
+        guard !leaderReaped else { return }
+        while waitpid(processID, &waitStatus, 0) == -1, errno == EINTR {}
+        leaderReaped = true
+    }
+
+    private func reapLeaderIfExited(
+        _ processID: pid_t,
+        waitStatus: inout Int32,
+        leaderReaped: inout Bool
+    ) {
+        guard !leaderReaped else { return }
+        if waitpid(processID, &waitStatus, WNOHANG) == processID {
+            leaderReaped = true
         }
     }
 
-    private func descendantPIDs(of rootPID: pid_t) -> Set<pid_t> {
-        var result = Set<pid_t>()
-        var pending = [rootPID]
-        while let parentPID = pending.popLast() {
-            for childPID in directChildPIDs(of: parentPID) where result.insert(childPID).inserted {
-                pending.append(childPID)
-            }
-        }
-        return result
+    private func exitStatus(from waitStatus: Int32) -> Int32 {
+        let terminationSignal = waitStatus & 0x7f
+        guard terminationSignal == 0 else { return 128 + terminationSignal }
+        return (waitStatus >> 8) & 0xff
     }
 
-    private func directChildPIDs(of parentPID: pid_t) -> [pid_t] {
-        var capacity = 16
-        while capacity <= 1_024 {
-            var pids = [pid_t](repeating: 0, count: capacity)
-            let childCount = pids.withUnsafeMutableBytes { buffer in
-                proc_listchildpids(parentPID, buffer.baseAddress, Int32(buffer.count))
-            }
-            guard childCount > 0 else { return [] }
-            let count = Int(childCount)
-            if count < capacity {
-                return Array(pids.prefix(count)).filter { $0 > 0 }
-            }
-            capacity *= 2
+    private func withCStringArray<Result>(
+        _ strings: [String],
+        body: (UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Result
+    ) -> Result {
+        let duplicatedStrings = strings.map { strdup($0)! }
+        defer { duplicatedStrings.forEach { free($0) } }
+        var pointers = duplicatedStrings.map(Optional.some)
+        pointers.append(nil)
+        return pointers.withUnsafeMutableBufferPointer { buffer in
+            body(buffer.baseAddress!)
         }
-        return []
     }
 }
 
-private final class TimeoutState: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
+private struct SpawnedInvocation: Sendable {
+    let processGroupID: pid_t
+    let outputDescriptor: Int32
+}
 
-    var didTimeOut: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-
-    func markTimedOut() {
-        lock.lock()
-        value = true
-        lock.unlock()
-    }
+private enum InvocationExecution {
+    case completed(Data, Int32)
+    case timedOut
+    case cancelled
+    case invalidOutput
 }

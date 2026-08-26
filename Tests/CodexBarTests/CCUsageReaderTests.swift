@@ -142,6 +142,42 @@ import Testing
     #expect(await processExited(childPID))
 }
 
+@Test func ccusageReaderTimesOutAfterRootExitsWhileDescendantRetainsOutput() async throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let pidFile = directory.appendingPathComponent("orphan-pid")
+    let reader = CCUsageReader(
+        executableURL: URL(fileURLWithPath: "/bin/sh"),
+        arguments: [
+            "-c",
+            #"(trap '' TERM; sleep 5) & echo $! > "$1"; exit 0"#,
+            "ccusage-test",
+            pidFile.path,
+        ],
+        timeout: 0.05,
+        shutdownGracePeriod: 0.05
+    )
+
+    let clock = ContinuousClock()
+    let startedAt = clock.now
+    let result = await read(using: reader)
+
+    #expect(result == .failure(.timedOut))
+    #expect(startedAt.duration(to: clock.now) < .seconds(1))
+    let pidText = try String(contentsOf: pidFile, encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let childPID = try #require(pid_t(pidText))
+    defer {
+        if kill(childPID, 0) == 0 {
+            kill(childPID, SIGKILL)
+        }
+    }
+    #expect(await processExited(childPID))
+}
+
 @Test func ccusageReaderRejectsOversizedOutputWithoutBufferingIndefinitely() async {
     let reader = CCUsageReader(
         executableURL: URL(fileURLWithPath: "/usr/bin/yes"),
