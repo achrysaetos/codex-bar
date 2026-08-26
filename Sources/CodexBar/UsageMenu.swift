@@ -188,9 +188,9 @@ final class UsageMenu: NSObject {
         guard let tokenUsage else {
             return "Tokens: \(isLoading ? "Loading…" : "Unavailable")"
         }
-        return "Tokens: \(compactTokenCount(tokenUsage.totals.day, locale: locale)) (d) · "
-            + "\(compactTokenCount(tokenUsage.totals.week, locale: locale)) (w) · "
-            + "\(compactTokenCount(tokenUsage.totals.month, locale: locale)) (m)"
+        return "Tokens: \(compactTokenCount(tokenUsage.totals.day, locale: locale)) (1d) · "
+            + "\(compactTokenCount(tokenUsage.totals.week, locale: locale)) (7d) · "
+            + "\(compactTokenCount(tokenUsage.totals.month, locale: locale)) (30d)"
     }
 
     static func refreshTitle(

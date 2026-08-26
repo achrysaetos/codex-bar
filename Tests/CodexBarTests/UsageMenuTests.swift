@@ -27,7 +27,7 @@ import Testing
         tokenUsage: snapshot,
         locale: Locale(identifier: "en_US_POSIX"),
         isLoading: false
-    ) == "Tokens: 123.4K (d) · 1.2M (w) · 3.3B (m)")
+    ) == "Tokens: 123.4K (1d) · 1.2M (7d) · 3.3B (30d)")
 }
 
 @Test @MainActor func compactTokenCountsPromoteAcrossRoundingBoundaries() {
@@ -42,7 +42,7 @@ import Testing
         tokenUsage: snapshot,
         locale: Locale(identifier: "en_US_POSIX"),
         isLoading: false
-    ) == "Tokens: 1.0M (d) · 1.0B (w) · 999 (m)")
+    ) == "Tokens: 1.0M (1d) · 1.0B (7d) · 999 (30d)")
 }
 
 @Test @MainActor func refreshTitleIncludesLastUpdatedTime() {

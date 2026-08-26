@@ -34,7 +34,7 @@ The menu-bar text shows remaining quota and reset countdowns:
 Open the menu for reset times, rolling token usage, last-update status, and **Refresh Now**:
 
 ```text
-Tokens: 368.1M (d) · 671.5M (w) · 3.2B (m)
+Tokens: 368.1M (1d) · 671.5M (7d) · 3.2B (30d)
 Updated at 9:41 AM
 ```
 
