@@ -63,7 +63,7 @@ import Testing
         formatter: formatter,
         accountDataIsStale: true,
         isRefreshing: false
-    ) == "Refresh Now (last updated at 3:04 AM)")
+    ) == "Refresh Now (updated at 3:04 AM)")
 }
 
 @Test @MainActor func refreshTitleMarksStaleAccountTimestamp() {
@@ -84,5 +84,5 @@ import Testing
         formatter: formatter,
         accountDataIsStale: true,
         isRefreshing: false
-    ) == "Refresh Now (last updated at 3:04 AM, stale)")
+    ) == "Refresh Now (updated at 3:04 AM, stale)")
 }

@@ -204,7 +204,7 @@ final class UsageMenu: NSObject {
             formatter.timeString(epochSeconds: Int64($0.updatedAt.timeIntervalSince1970))
         } ?? "—"
         let isStale = accountDataIsStale && tokenUsage?.source == .account
-        return "Refresh Now (last updated at \(updatedTime)\(isStale ? ", stale" : ""))"
+        return "Refresh Now (updated at \(updatedTime)\(isStale ? ", stale" : ""))"
     }
 
     private static func compactTokenCount(_ tokens: Int64, locale: Locale) -> String {
