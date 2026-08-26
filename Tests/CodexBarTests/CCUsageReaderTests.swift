@@ -193,6 +193,33 @@ import Testing
     #expect(startedAt.duration(to: clock.now) < .seconds(1))
 }
 
+@Test func ccusageReaderDoesNotInheritUnrelatedDescriptors() async throws {
+    let unrelatedDescriptor = open("/dev/null", O_RDONLY)
+    try #require(unrelatedDescriptor >= 0)
+    defer { close(unrelatedDescriptor) }
+    #expect(fcntl(unrelatedDescriptor, F_GETFD) & FD_CLOEXEC == 0)
+
+    let reportingDate = testDate(year: 2026, month: 8, day: 25)
+    let reader = CCUsageReader(
+        executableURL: URL(fileURLWithPath: "/bin/sh"),
+        arguments: [
+            "-c",
+            #"if [ -e "/dev/fd/$1" ]; then exit 9; fi; printf '{"daily":[{"date":"2026-08-25","totalTokens":1}]}'"#,
+            "ccusage-test",
+            "\(unrelatedDescriptor)",
+        ],
+        now: { reportingDate },
+        timeout: 1
+    )
+
+    let result = await read(using: reader)
+
+    #expect(result == .success(CCUsageMeasurement(
+        totals: TokenUsageTotals(day: 1, week: 1, month: 1),
+        reportingDate: reportingDate
+    )))
+}
+
 @Test func preferredTokenUsageAlwaysUsesCurrentLocalSnapshot() {
     let calendar = testCalendar()
     let reportingDate = testDate(year: 2026, month: 8, day: 25, calendar: calendar)

@@ -263,10 +263,19 @@ final class CCUsageReader: @unchecked Sendable {
         guard pipe(&descriptors) == 0 else { return nil }
         let outputReadDescriptor = descriptors[0]
         let outputWriteDescriptor = descriptors[1]
-        let nullDescriptor = open("/dev/null", O_RDWR)
-        guard nullDescriptor >= 0 else {
+        guard
+            setCloseOnExec(outputReadDescriptor),
+            setCloseOnExec(outputWriteDescriptor)
+        else {
             close(outputReadDescriptor)
             close(outputWriteDescriptor)
+            return nil
+        }
+        let nullDescriptor = open("/dev/null", O_RDWR)
+        guard nullDescriptor >= 0, setCloseOnExec(nullDescriptor) else {
+            close(outputReadDescriptor)
+            close(outputWriteDescriptor)
+            if nullDescriptor >= 0 { close(nullDescriptor) }
             return nil
         }
 
@@ -307,11 +316,13 @@ final class CCUsageReader: @unchecked Sendable {
         sigaddset(&defaultSignals, SIGINT)
         sigaddset(&defaultSignals, SIGHUP)
         sigaddset(&defaultSignals, SIGPIPE)
+        sigaddset(&defaultSignals, SIGCHLD)
         var signalMask = sigset_t()
         sigemptyset(&signalMask)
         let spawnFlags = POSIX_SPAWN_SETPGROUP
             | POSIX_SPAWN_SETSIGDEF
             | POSIX_SPAWN_SETSIGMASK
+            | POSIX_SPAWN_CLOEXEC_DEFAULT
         let attributesConfigured =
             posix_spawnattr_setflags(&attributes, Int16(spawnFlags)) == 0
             && posix_spawnattr_setpgroup(&attributes, 0) == 0
@@ -350,6 +361,11 @@ final class CCUsageReader: @unchecked Sendable {
         return SpawnedInvocation(processGroupID: processID, outputDescriptor: outputReadDescriptor)
     }
 
+    private func setCloseOnExec(_ descriptor: Int32) -> Bool {
+        let flags = fcntl(descriptor, F_GETFD)
+        return flags >= 0 && fcntl(descriptor, F_SETFD, flags | FD_CLOEXEC) == 0
+    }
+
     private func execute(_ invocation: SpawnedInvocation) -> InvocationExecution {
         defer { close(invocation.outputDescriptor) }
 
@@ -357,47 +373,34 @@ final class CCUsageReader: @unchecked Sendable {
         var output = Data()
         var buffer = [UInt8](repeating: 0, count: 65_536)
         var waitStatus: Int32 = 0
-        var leaderReaped = false
+        var leaderExited = false
         var reachedEndOfOutput = false
 
-        while !leaderReaped || !reachedEndOfOutput {
+        while !leaderExited || !reachedEndOfOutput {
             if cancellationRequested {
                 terminateProcessGroup(
                     invocation.processGroupID,
-                    waitStatus: &waitStatus,
-                    leaderReaped: &leaderReaped
+                    waitStatus: &waitStatus
                 )
                 return .cancelled
             }
             if ProcessInfo.processInfo.systemUptime >= deadline {
                 terminateProcessGroup(
                     invocation.processGroupID,
-                    waitStatus: &waitStatus,
-                    leaderReaped: &leaderReaped
+                    waitStatus: &waitStatus
                 )
                 return .timedOut
             }
 
-            if !leaderReaped {
-                let waitResult = waitpid(invocation.processGroupID, &waitStatus, WNOHANG)
-                if waitResult == invocation.processGroupID {
-                    leaderReaped = true
-                    if exitStatus(from: waitStatus) != 0 {
-                        terminateProcessGroup(
-                            invocation.processGroupID,
-                            waitStatus: &waitStatus,
-                            leaderReaped: &leaderReaped
-                        )
-                        return .completed(Data(), exitStatus(from: waitStatus))
-                    }
-                } else if waitResult == -1, errno != EINTR {
+            if !leaderExited {
+                guard let hasExited = leaderHasExited(invocation.processGroupID) else {
                     terminateProcessGroup(
                         invocation.processGroupID,
-                        waitStatus: &waitStatus,
-                        leaderReaped: &leaderReaped
+                        waitStatus: &waitStatus
                     )
                     return .invalidOutput
                 }
+                leaderExited = hasExited
             }
 
             guard !reachedEndOfOutput else {
@@ -415,8 +418,7 @@ final class CCUsageReader: @unchecked Sendable {
                 if errno == EINTR { continue }
                 terminateProcessGroup(
                     invocation.processGroupID,
-                    waitStatus: &waitStatus,
-                    leaderReaped: &leaderReaped
+                    waitStatus: &waitStatus
                 )
                 return .invalidOutput
             }
@@ -432,8 +434,7 @@ final class CCUsageReader: @unchecked Sendable {
                 guard output.count <= Self.maximumOutputBytes - count else {
                     terminateProcessGroup(
                         invocation.processGroupID,
-                        waitStatus: &waitStatus,
-                        leaderReaped: &leaderReaped
+                        waitStatus: &waitStatus
                     )
                     return .invalidOutput
                 }
@@ -441,68 +442,81 @@ final class CCUsageReader: @unchecked Sendable {
             } else if errno != EINTR {
                 terminateProcessGroup(
                     invocation.processGroupID,
-                    waitStatus: &waitStatus,
-                    leaderReaped: &leaderReaped
+                    waitStatus: &waitStatus
                 )
                 return .invalidOutput
             }
         }
 
+        if processGroupHasMembersOtherThanLeader(invocation.processGroupID) {
+            terminateProcessGroup(invocation.processGroupID, waitStatus: &waitStatus)
+        } else if !reapLeader(invocation.processGroupID, waitStatus: &waitStatus) {
+            return .invalidOutput
+        }
         return .completed(output, exitStatus(from: waitStatus))
     }
 
     private func terminateProcessGroup(
         _ processGroupID: pid_t,
-        waitStatus: inout Int32,
-        leaderReaped: inout Bool
+        waitStatus: inout Int32
     ) {
         kill(-processGroupID, SIGTERM)
         let deadline = ProcessInfo.processInfo.systemUptime + shutdownGracePeriod
-        while
-            processGroupExists(processGroupID),
-            ProcessInfo.processInfo.systemUptime < deadline
-        {
-            reapLeaderIfExited(
-                processGroupID,
-                waitStatus: &waitStatus,
-                leaderReaped: &leaderReaped
-            )
+        var groupHasExited = false
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            groupHasExited = leaderHasExited(processGroupID) == true
+                && !processGroupHasMembersOtherThanLeader(processGroupID)
+            if groupHasExited { break }
             Thread.sleep(forTimeInterval: 0.01)
         }
-        if processGroupExists(processGroupID) {
+        if !groupHasExited {
             kill(-processGroupID, SIGKILL)
         }
-        reapLeaderIfNeeded(
-            processGroupID,
-            waitStatus: &waitStatus,
-            leaderReaped: &leaderReaped
-        )
+        _ = reapLeader(processGroupID, waitStatus: &waitStatus)
     }
 
-    private func processGroupExists(_ processGroupID: pid_t) -> Bool {
-        if kill(-processGroupID, 0) == 0 { return true }
-        return errno == EPERM
+    private func leaderHasExited(_ processID: pid_t) -> Bool? {
+        var information = siginfo_t()
+        var result: Int32
+        repeat {
+            result = waitid(
+                P_PID,
+                UInt32(processID),
+                &information,
+                WEXITED | WNOHANG | WNOWAIT
+            )
+        } while result == -1 && errno == EINTR
+        guard result == 0 else { return nil }
+        return information.si_pid == processID
     }
 
-    private func reapLeaderIfNeeded(
-        _ processID: pid_t,
-        waitStatus: inout Int32,
-        leaderReaped: inout Bool
-    ) {
-        guard !leaderReaped else { return }
-        while waitpid(processID, &waitStatus, 0) == -1, errno == EINTR {}
-        leaderReaped = true
-    }
-
-    private func reapLeaderIfExited(
-        _ processID: pid_t,
-        waitStatus: inout Int32,
-        leaderReaped: inout Bool
-    ) {
-        guard !leaderReaped else { return }
-        if waitpid(processID, &waitStatus, WNOHANG) == processID {
-            leaderReaped = true
+    private func processGroupHasMembersOtherThanLeader(_ processGroupID: pid_t) -> Bool {
+        var capacity = 16
+        while capacity <= 1_024 {
+            var processIDs = [pid_t](repeating: 0, count: capacity)
+            let count = processIDs.withUnsafeMutableBytes { buffer in
+                proc_listpgrppids(processGroupID, buffer.baseAddress, Int32(buffer.count))
+            }
+            guard count >= 0 else { return true }
+            if count < capacity {
+                return processIDs.prefix(Int(count)).contains {
+                    $0 > 0 && $0 != processGroupID
+                }
+            }
+            capacity *= 2
         }
+        return true
+    }
+
+    private func reapLeader(
+        _ processID: pid_t,
+        waitStatus: inout Int32
+    ) -> Bool {
+        var result: pid_t
+        repeat {
+            result = waitpid(processID, &waitStatus, 0)
+        } while result == -1 && errno == EINTR
+        return result == processID
     }
 
     private func exitStatus(from waitStatus: Int32) -> Int32 {
