@@ -35,6 +35,8 @@ It checks that the recorded pid is alive and runs this repo's release binary, th
 $C state [label]                   # dump title, spoken description, and menu items; saves NN-state-<label>.txt
 $C wait '<extended regex>' [secs]  # poll the state dump until a line matches (default 30 s)
 $C press '<name prefix>'           # AXPress the first menu item whose title starts with the prefix
+$C open                            # open the dropdown menu and leave it tracking, as a user click does
+$C close                           # close the dropdown menu (AXCancel, so no keystroke reaches another app)
 $C shot [label]                    # screenshot of just the status item; saves NN-shot-<label>.png
 $C quit                            # press "Quit Codex Bar", require exit within 5 s, check children exited
 ```

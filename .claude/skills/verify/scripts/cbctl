@@ -70,6 +70,23 @@ end run
 APPLESCRIPT
 }
 
+ax_menu() {
+    osascript - "$1" "$2" <<'APPLESCRIPT' >/dev/null
+on run argv
+    set targetPid to (item 1 of argv) as integer
+    tell application "System Events"
+        tell menu bar item 1 of menu bar 1 of (first process whose unix id is targetPid)
+            if item 2 of argv is "open" then
+                perform action "AXPress"
+            else
+                perform action "AXCancel" of menu 1
+            end if
+        end tell
+    end tell
+end run
+APPLESCRIPT
+}
+
 ax_frame() {
     osascript - "$1" <<'APPLESCRIPT'
 on run argv
@@ -192,6 +209,13 @@ cmd_press() {
     echo "$(date +%H:%M:%S) pressed \"$prefix\"" | tee -a "$(run_dir)/actions.log"
 }
 
+cmd_menu() {
+    local pid
+    pid="$(require_alive)"
+    ax_menu "$pid" "$1"
+    echo "$(date +%H:%M:%S) $1 menu" | tee -a "$(run_dir)/actions.log"
+}
+
 cmd_shot() {
     local pid path
     pid="$(require_alive)"
@@ -246,8 +270,10 @@ case "${1:-}" in
     state) shift; cmd_state "$@" ;;
     wait) shift; cmd_wait "$@" ;;
     press) shift; cmd_press "$@" ;;
+    open) cmd_menu open ;;
+    close) cmd_menu close ;;
     shot) shift; cmd_shot "$@" ;;
     quit) cmd_quit ;;
     stop) cmd_stop ;;
-    *) echo "usage: cbctl launch [--no-codex] | doctor | state [label] | wait <regex> [seconds] | press <prefix> | shot [label] | quit | stop" >&2; exit 2 ;;
+    *) echo "usage: cbctl launch [--no-codex] | doctor | state [label] | wait <regex> [seconds] | press <prefix> | open | close | shot [label] | quit | stop" >&2; exit 2 ;;
 esac
