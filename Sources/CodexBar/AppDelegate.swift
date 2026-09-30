@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         requestLocalTokenUsage()
         requestProviderQuotas()
         // Quota checks are single small requests; ccusage re-reads local logs, so tokens poll less often.
-        quotaPollTimer = scheduleTimer(60, #selector(pollQuotas), repeats: true)
+        quotaPollTimer = scheduleTimer(120, #selector(pollQuotas), repeats: true)
         tokenPollTimer = scheduleTimer(300, #selector(pollTokenUsage), repeats: true)
         countdownTimer = scheduleTimer(60, #selector(updateCountdown), repeats: true)
     }
