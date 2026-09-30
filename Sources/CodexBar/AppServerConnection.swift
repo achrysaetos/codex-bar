@@ -81,6 +81,8 @@ final class AppServerConnection: @unchecked Sendable {
         let inputPipe = Pipe()
         let outputPipe = Pipe()
         let errorPipe = Pipe()
+        // Without this, writing after the app-server exits raises SIGPIPE and kills Codex Bar.
+        _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
 
         process.executableURL = executableURL
         process.arguments = arguments

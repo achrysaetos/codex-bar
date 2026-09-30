@@ -44,6 +44,42 @@ import Testing
     #expect(didExit)
 }
 
+@Test func writingToAClosedStdinReportsFailureInsteadOfCrashing() async throws {
+    let events = EventRecorder()
+    let connection = AppServerConnection(
+        executableURL: URL(fileURLWithPath: "/bin/sh"),
+        arguments: ["-c", "exec 0<&-; sleep 5"],
+        shutdownGracePeriod: 0.05
+    ) { event in events.append(event) }
+    defer { connection.stopAndWait() }
+
+    connection.start()
+    #expect(await waitUntil { events.contains { if case .started = $0 { true } else { false } } })
+    try await Task.sleep(for: .milliseconds(100))
+    connection.readRateLimits(id: 1)
+
+    #expect(await waitUntil {
+        events.contains {
+            if case let .failed(userMessage, _) = $0 {
+                userMessage == "Codex Bar lost its connection to the Codex CLI."
+            } else { false }
+        }
+    })
+}
+
+private final class EventRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [AppServerConnection.Event] = []
+
+    func append(_ event: AppServerConnection.Event) {
+        lock.withLock { events.append(event) }
+    }
+
+    func contains(where predicate: (AppServerConnection.Event) -> Bool) -> Bool {
+        lock.withLock { events.contains(where: predicate) }
+    }
+}
+
 private func waitUntil(
     timeout: Duration = .seconds(2),
     condition: () -> Bool
