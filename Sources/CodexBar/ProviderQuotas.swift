@@ -1,0 +1,226 @@
+import Foundation
+
+enum Provider: String, Sendable {
+    case codex = "Codex"
+    case claude = "Claude"
+    case openCodeGo = "OpenCode Go"
+}
+
+struct QuotaWindow: Equatable, Sendable {
+    let name: String
+    let remainingPercent: Int?
+    let resetsAt: Date?
+}
+
+struct ProviderStatus: Equatable, Sendable {
+    let provider: Provider
+    var windows: [QuotaWindow]?
+    var failureMessage: String?
+    var isRefreshing = false
+
+    var isStale: Bool { failureMessage != nil && windows != nil }
+}
+
+enum QuotaFetchResult: Equatable, Sendable {
+    case notConfigured
+    case windows([QuotaWindow])
+    case failure(String)
+}
+
+enum QuotaParseError: Error {
+    case invalidResponse
+}
+
+enum ClaudeQuota {
+    static func fetch() async -> QuotaFetchResult {
+        let credential: Data
+        switch await readKeychainCredential() {
+        case .missing:
+            return .notConfigured
+        case .unreadable:
+            return .failure("Codex Bar could not read the Claude Code login from the keychain.")
+        case let .found(data):
+            credential = data
+        }
+        guard let token = accessToken(fromCredential: credential, now: Date()) else {
+            return .failure("Claude sign-in expired. Open Claude Code to refresh it.")
+        }
+
+        var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
+        return await fetchQuota(request, provider: .claude, parse: windows(from:))
+    }
+
+    static func accessToken(fromCredential data: Data, now: Date) -> String? {
+        struct Credential: Decodable {
+            struct OAuth: Decodable {
+                let accessToken: String
+                let expiresAt: Double?
+            }
+            let claudeAiOauth: OAuth
+        }
+        guard let oauth = try? JSONDecoder().decode(Credential.self, from: data).claudeAiOauth else {
+            return nil
+        }
+        if let expiresAt = oauth.expiresAt, Date(timeIntervalSince1970: expiresAt / 1000) <= now {
+            return nil
+        }
+        return oauth.accessToken
+    }
+
+    static func windows(from data: Data) throws -> [QuotaWindow] {
+        struct Limit: Decodable {
+            let utilization: Double?
+            let resets_at: String?
+        }
+        struct Usage: Decodable {
+            let five_hour: Limit?
+            let seven_day: Limit?
+        }
+        let usage = try JSONDecoder().decode(Usage.self, from: data)
+        let limits = [("5-hour", usage.five_hour), ("Weekly", usage.seven_day)]
+        return limits.compactMap { name, limit in
+            limit.map {
+                QuotaWindow(
+                    name: name,
+                    remainingPercent: $0.utilization.map { remainingPercent(used: $0) },
+                    resetsAt: $0.resets_at.flatMap(parseISO8601)
+                )
+            }
+        }
+    }
+
+    private enum KeychainRead {
+        case missing
+        case unreadable
+        case found(Data)
+    }
+
+    private static func readKeychainCredential() async -> KeychainRead {
+        let result = await runProcess(
+            URL(fileURLWithPath: "/usr/bin/security"),
+            arguments: ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
+        )
+        guard let result else { return .unreadable }
+        switch result.status {
+        case 0:
+            return .found(result.output)
+        case 44:
+            return .missing
+        default:
+            return .unreadable
+        }
+    }
+}
+
+enum OpenCodeGoQuota {
+    static func fetch(environment: [String: String] = ProcessInfo.processInfo.environment) async -> QuotaFetchResult {
+        let dataHome = environment["XDG_DATA_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share")
+        let authURL = dataHome.appendingPathComponent("opencode/auth.json")
+        guard
+            let auth = try? Data(contentsOf: authURL),
+            let key = apiKey(fromAuth: auth)
+        else { return .notConfigured }
+
+        var request = URLRequest(url: URL(string: "https://opencode.ai/zen/go/v1/usage")!)
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        return await fetchQuota(request, provider: .openCodeGo, parse: windows(from:))
+    }
+
+    static func apiKey(fromAuth data: Data) -> String? {
+        struct Entry: Decodable {
+            let key: String?
+        }
+        let entries = try? JSONDecoder().decode([String: Entry].self, from: data)
+        return entries?["opencode-go"]?.key
+    }
+
+    static func windows(from data: Data) throws -> [QuotaWindow] {
+        struct Limit: Decodable {
+            let percent: Double
+            let resetsAt: String?
+        }
+        struct Usage: Decodable {
+            let rolling: Limit?
+            let weekly: Limit?
+            let monthly: Limit?
+        }
+        struct Response: Decodable {
+            let usage: Usage
+        }
+        let usage = try JSONDecoder().decode(Response.self, from: data).usage
+        let limits = [("5-hour", usage.rolling), ("Weekly", usage.weekly), ("Monthly", usage.monthly)]
+        return limits.compactMap { name, limit in
+            limit.map {
+                QuotaWindow(
+                    name: name,
+                    remainingPercent: remainingPercent(used: $0.percent),
+                    // An unused rolling window reports a reset time that slides forward on every read.
+                    resetsAt: $0.percent > 0 ? $0.resetsAt.flatMap(parseISO8601) : nil
+                )
+            }
+        }
+    }
+}
+
+func remainingPercent(used: Double) -> Int {
+    min(100, max(0, Int((100 - used).rounded())))
+}
+
+func parseISO8601(_ string: String) -> Date? {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = formatter.date(from: string) { return date }
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter.date(from: string)
+}
+
+private func fetchQuota(
+    _ request: URLRequest,
+    provider: Provider,
+    parse: (Data) throws -> [QuotaWindow]
+) async -> QuotaFetchResult {
+    var request = request
+    request.timeoutInterval = 20
+    let name = provider.rawValue
+    let data: Data
+    let response: URLResponse
+    do {
+        (data, response) = try await URLSession.shared.data(for: request)
+    } catch {
+        return .failure("Codex Bar could not reach \(name).")
+    }
+    switch (response as? HTTPURLResponse)?.statusCode {
+    case 200:
+        guard let windows = try? parse(data), !windows.isEmpty else {
+            return .failure("\(name) returned usage Codex Bar could not read.")
+        }
+        return .windows(windows)
+    case 401, 403:
+        return .failure("\(name) rejected the saved login. Sign in again.")
+    case 429:
+        return .failure("\(name) is rate-limiting usage checks. Retrying later.")
+    case let status:
+        return .failure("\(name) usage check failed (HTTP \(status.map(String.init) ?? "unknown")).")
+    }
+}
+
+private func runProcess(
+    _ executableURL: URL,
+    arguments: [String]
+) async -> (status: Int32, output: Data)? {
+    await Task.detached {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = executableURL
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, data)
+    }.value
+}
