@@ -37,7 +37,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "CX 62% (27m) · CL 80% (2h) · OC 100% (5h)")
+    #expect(title([codex, claude, openCodeGo]) == "Cdx 62% (27m) · Cld 80% (2h) · Opc 100% (5h)")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -48,7 +48,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let claude = ProviderStatus(provider: .claude, windows: nil, failureMessage: "Claude sign-in expired.")
 
-    #expect(title([codex, claude]) == "CX 62% (27m) · CL unavailable · stale")
+    #expect(title([codex, claude]) == "Cdx 62% (27m) · Cld unavailable · stale")
 }
 
 @Test @MainActor func statusTitleFallsBackWhenNoProviderHasQuota() {
@@ -137,14 +137,14 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "CX 62% (27m) · CL 100% (5h) · stale")
+    #expect(title([codex, claude]) == "Cdx 62% (27m) · Cld 100% (5h) · stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
     let codex = ProviderStatus(provider: .codex, failureMessage: "The Codex CLI is unavailable.")
     let claude = ProviderStatus(provider: .claude, windows: [window(.fiveHour, 80, resetsIn: 7_200)])
 
-    #expect(title([codex, claude]) == "CX unavailable · CL 80% (2h)")
+    #expect(title([codex, claude]) == "Cdx unavailable · Cld 80% (2h)")
 }
 
 @Test @MainActor func menuRowsPutTheProviderOnItsFirstRowAndAlignColumnsWithTabs() {

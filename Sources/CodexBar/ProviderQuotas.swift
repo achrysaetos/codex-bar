@@ -7,9 +7,9 @@ enum Provider: String, Sendable {
 
     var shortName: String {
         switch self {
-        case .codex: "CX"
-        case .claude: "CL"
-        case .openCodeGo: "OC"
+        case .codex: "Cdx"
+        case .claude: "Cld"
+        case .openCodeGo: "Opc"
         }
     }
 

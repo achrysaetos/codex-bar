@@ -33,10 +33,10 @@ The menu-bar text shows the remaining quota in each provider's five-hour window 
 13% (4h 25m)
 ```
 
-With more than one provider, each segment starts with a shorthand (`CX` Codex, `CL` Claude, `OC` OpenCode):
+With more than one provider, each segment starts with a shorthand (`Cdx` Codex, `Cld` Claude, `Opc` OpenCode):
 
 ```text
-CX 13% (4h 25m) · CL 64% (2h 10m) · OC 100%
+Cdx 13% (4h 25m) · Cld 64% (2h 10m) · Opc 100% (5h)
 ```
 
 Every window shows its countdown, even at 100%. A five-hour window at 100% hasn't started, so it shows the full `5h`. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
