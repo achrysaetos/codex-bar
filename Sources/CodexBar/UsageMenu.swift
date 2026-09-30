@@ -47,18 +47,25 @@ final class UsageMenu: NSObject {
             Self.sectionTitles(for: status, formatter: resetTimeFormatter, now: now).map(Optional.some) + [nil]
         }
         let separatorLayout = entries.map { $0 == nil }
-        if separatorLayout == renderedSeparatorLayout {
-            for (item, title) in zip(menu.items, entries) {
-                if let title { item.title = title }
-            }
-        } else {
+        if separatorLayout != renderedSeparatorLayout {
             menu.removeAllItems()
             for entry in entries {
-                menu.addItem(entry.map(Self.informationalItem) ?? .separator())
+                menu.addItem(entry == nil ? .separator() : Self.informationalItem())
             }
             menu.addItem(refreshItem)
             menu.addItem(quitItem)
             renderedSeparatorLayout = separatorLayout
+        }
+        let paragraphStyle = Self.columnStyle(for: entries.compactMap { $0 })
+        for (item, title) in zip(menu.items, entries) {
+            guard let title else { continue }
+            item.title = title
+            item.attributedTitle = title.contains("\t")
+                ? NSAttributedString(string: title, attributes: [
+                    .font: Self.menuFont,
+                    .paragraphStyle: paragraphStyle,
+                ])
+                : nil
         }
         refreshItem.title = Self.refreshTitle(
             tokenUsage: codexTokenUsage,
@@ -114,70 +121,81 @@ final class UsageMenu: NSObject {
         return "Codex …"
     }
 
+    /// Rows are tab-separated columns: provider (first row only), label, value, countdown.
+    /// A row without tabs is a failure note.
     static func sectionTitles(
         for status: ProviderStatus,
         formatter: ResetTimeFormatter,
-        now: Date
+        now: Date,
+        locale: Locale = .current
     ) -> [String] {
-        var titles = [status.provider.rawValue]
+        var rows: [[String]]
         if let windows = status.windows {
-            titles += windows.map { windowTitle($0, formatter: formatter, now: now) }
+            rows = windows.map { window in
+                let units = window.kind.countdownUnits
+                return [
+                    window.kind.name,
+                    window.remainingPercent.map { "\($0)% left" } ?? "Unavailable",
+                    formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) ?? "",
+                ]
+            }
         } else {
-            titles.append(status.failureMessage == nil ? "Loading…" : "Unavailable")
+            rows = [[status.failureMessage == nil ? "Loading…" : "Unavailable"]]
         }
-        titles.append(usageSummaryTitle(
+        rows.append(["Tokens", tokenSummary(
             tokenUsage: status.tokenUsage,
+            locale: locale,
             isLoading: status.failureMessage == nil && (status.isRefreshing || status.windows == nil)
-        ))
-        if let statusLine = statusLine(for: status) {
-            titles.append(statusLine)
+        )])
+
+        var titles = rows.enumerated().map { index, row in
+            let cells = [index == 0 ? status.provider.rawValue : ""] + row
+            return Array(cells.reversed().drop { $0.isEmpty }.reversed()).joined(separator: "\t")
+        }
+        if let note = status.failureMessage ?? noQuotaNote(for: status) {
+            titles.append(note)
         }
         return titles
     }
 
-    private static func windowTitle(
-        _ window: QuotaWindow,
-        formatter: ResetTimeFormatter,
-        now: Date
-    ) -> String {
-        let name = window.kind.name
-        guard let remainingPercent = window.remainingPercent else {
-            return "\(name): Unavailable"
-        }
-        let units = window.kind.countdownUnits
-        guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) else {
-            return "\(name): \(remainingPercent)% left"
-        }
-        return "\(name): \(remainingPercent)% left · resets in \(countdown)"
+    private static func noQuotaNote(for status: ProviderStatus) -> String? {
+        guard status.provider == .codex, status.windows?.isEmpty == true else { return nil }
+        return "No ChatGPT rate limits are available. Sign in with codex login or try again."
     }
 
-    private static func statusLine(for status: ProviderStatus) -> String? {
-        if let failureMessage = status.failureMessage { return failureMessage }
-        if status.isRefreshing {
-            return status.windows == nil ? "Connecting to \(status.provider.rawValue)…" : "Refreshing…"
-        }
-        guard status.provider == .codex, let windows = status.windows else { return nil }
-        if windows.isEmpty {
-            return "No ChatGPT rate limits are available. Sign in with codex login or try again."
-        }
-        if windows.count < 2 || windows.contains(where: { $0.remainingPercent == nil }) {
-            return "Some quota windows are unavailable."
-        }
-        if status.tokenUsage == nil { return "Today's token usage is unavailable." }
-        return nil
-    }
-
-    static func usageSummaryTitle(
+    static func tokenSummary(
         tokenUsage: TokenUsageSnapshot?,
         locale: Locale = .current,
         isLoading: Bool
     ) -> String {
-        guard let tokenUsage else {
-            return "Tokens: \(isLoading ? "Loading…" : "Unavailable")"
-        }
-        return "Tokens: \(compactTokenCount(tokenUsage.totals.day, locale: locale)) (1d) · "
+        guard let tokenUsage else { return isLoading ? "Loading…" : "Unavailable" }
+        return "\(compactTokenCount(tokenUsage.totals.day, locale: locale)) (1d) · "
             + "\(compactTokenCount(tokenUsage.totals.week, locale: locale)) (7d) · "
             + "\(compactTokenCount(tokenUsage.totals.month, locale: locale)) (30d)"
+    }
+
+    private static let menuFont = NSFont.menuFont(ofSize: 0)
+
+    /// Places a tab stop after the widest cell of each column so every provider's rows line up.
+    private static func columnStyle(for titles: [String]) -> NSParagraphStyle {
+        var columnWidths: [CGFloat] = []
+        for title in titles where title.contains("\t") {
+            for (column, cell) in title.components(separatedBy: "\t").enumerated() {
+                let width = (cell as NSString).size(withAttributes: [.font: menuFont]).width
+                if column == columnWidths.count {
+                    columnWidths.append(width)
+                } else {
+                    columnWidths[column] = max(columnWidths[column], width)
+                }
+            }
+        }
+        var location: CGFloat = 0
+        let style = NSMutableParagraphStyle()
+        style.tabStops = columnWidths.dropLast().map { width in
+            location += width + 16
+            return NSTextTab(textAlignment: .left, location: location)
+        }
+        return style
     }
 
     static func refreshTitle(
@@ -260,8 +278,8 @@ final class UsageMenu: NSObject {
         return parts.joined(separator: ", ")
     }
 
-    private static func informationalItem(_ title: String) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    private static func informationalItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
     }

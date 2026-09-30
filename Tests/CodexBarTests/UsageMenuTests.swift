@@ -3,6 +3,7 @@ import Testing
 @testable import CodexBar
 
 private let now = Date(timeIntervalSince1970: 1_700_000_000)
+private let posix = Locale(identifier: "en_US_POSIX")
 
 private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn seconds: TimeInterval? = nil) -> QuotaWindow {
     QuotaWindow(kind: kind, remainingPercent: remaining, resetsAt: seconds.map { now.addingTimeInterval($0) })
@@ -64,11 +65,11 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         updatedAt: Date()
     )
 
-    #expect(UsageMenu.usageSummaryTitle(
+    #expect(UsageMenu.tokenSummary(
         tokenUsage: snapshot,
         locale: Locale(identifier: "en_US_POSIX"),
         isLoading: false
-    ) == "Tokens: 123.4K (1d) · 1.2M (7d) · 3.3B (30d)")
+    ) == "123.4K (1d) · 1.2M (7d) · 3.3B (30d)")
 }
 
 @Test @MainActor func compactTokenCountsPromoteAcrossRoundingBoundaries() {
@@ -79,11 +80,11 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         updatedAt: Date()
     )
 
-    #expect(UsageMenu.usageSummaryTitle(
+    #expect(UsageMenu.tokenSummary(
         tokenUsage: snapshot,
         locale: Locale(identifier: "en_US_POSIX"),
         isLoading: false
-    ) == "Tokens: 1.0M (1d) · 1.0B (7d) · 999 (30d)")
+    ) == "1.0M (1d) · 1.0B (7d) · 999 (30d)")
 }
 
 @Test @MainActor func refreshTitleIncludesLastUpdatedTime() {
@@ -146,47 +147,51 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(title([codex, claude]) == "Codex unavailable · Claude 80% (2h)")
 }
 
-@Test @MainActor func everyProviderSectionShowsItsOwnTokenCounts() {
+@Test @MainActor func menuRowsPutTheProviderOnItsFirstRowAndAlignColumnsWithTabs() {
     let tokens = TokenUsageSnapshot(
-        totals: TokenUsageTotals(day: 45_232_499, week: 120_000_000, month: 2_500_000_000),
+        totals: TokenUsageTotals(day: 13_200_000, week: 36_000_000, month: 588_200_000),
         source: .local,
         reportingDate: now,
         updatedAt: now
     )
-    let claude = ProviderStatus(provider: .claude, windows: [window(.fiveHour, 80)], tokenUsage: tokens)
-    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [window(.monthly, 75)])
-
-    let claudeTitles = UsageMenu.sectionTitles(for: claude, formatter: ResetTimeFormatter(), now: now)
-    let goTitles = UsageMenu.sectionTitles(for: openCodeGo, formatter: ResetTimeFormatter(), now: now)
-
-    #expect(claudeTitles.contains { $0.hasPrefix("Tokens: 45.2M (1d) · 120.0M (7d) · 2.5B (30d)") })
-    #expect(goTitles.contains("Tokens: Unavailable"))
-}
-
-@Test @MainActor func menuWindowLinesShowPercentLeftAndACountdownInTheWindowsUnits() {
-    let codex = ProviderStatus(provider: .codex, windows: [
-        window(.fiveHour, 92, resetsIn: 15_300),
-        window(.weekly, 85, resetsIn: 511_200),
-    ])
-    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [
+    let codex = ProviderStatus(
+        provider: .codex,
+        windows: [window(.fiveHour, 92, resetsIn: 15_300), window(.weekly, 85, resetsIn: 511_200)],
+        tokenUsage: tokens,
+        isRefreshing: true
+    )
+    let openCode = ProviderStatus(provider: .openCodeGo, windows: [
         window(.fiveHour, 100),
         window(.weekly, 61, resetsIn: 39_600),
         window(.monthly, 75, resetsIn: 1_468_800),
     ])
-    let soonMonthly = ProviderStatus(provider: .openCodeGo, windows: [window(.monthly, 75, resetsIn: 273_600)])
     let formatter = ResetTimeFormatter()
 
-    #expect(Array(UsageMenu.sectionTitles(for: codex, formatter: formatter, now: now).prefix(3)) == [
-        "Codex",
-        "5-hour: 92% left · resets in 4h 15m",
-        "Weekly: 85% left · resets in 5d 22h",
+    #expect(UsageMenu.sectionTitles(for: codex, formatter: formatter, now: now, locale: posix) == [
+        "Codex\t5-hour\t92% left\t4h 15m",
+        "\tWeekly\t85% left\t5d 22h",
+        "\tTokens\t13.2M (1d) · 36.0M (7d) · 588.2M (30d)",
     ])
-    #expect(Array(UsageMenu.sectionTitles(for: openCodeGo, formatter: formatter, now: now).prefix(4)) == [
-        "OpenCode",
-        "5-hour: 100% left",
-        "Weekly: 61% left · resets in 11h",
-        "Monthly: 75% left · resets in 2w 3d",
+    #expect(UsageMenu.sectionTitles(for: openCode, formatter: formatter, now: now, locale: posix) == [
+        "OpenCode\t5-hour\t100% left",
+        "\tWeekly\t61% left\t11h",
+        "\tMonthly\t75% left\t2w 3d",
+        "\tTokens\tUnavailable",
     ])
-    #expect(UsageMenu.sectionTitles(for: soonMonthly, formatter: formatter, now: now)[1]
-        == "Monthly: 75% left · resets in 3d 4h")
+}
+
+@Test @MainActor func menuShowsLoadingInPlaceAndOnlyAddsALineForAFailure() {
+    let loading = ProviderStatus(provider: .codex)
+    let failed = ProviderStatus(provider: .claude, failureMessage: "The saved Claude Code login expired.")
+    let formatter = ResetTimeFormatter()
+
+    #expect(UsageMenu.sectionTitles(for: loading, formatter: formatter, now: now, locale: posix) == [
+        "Codex\tLoading…",
+        "\tTokens\tLoading…",
+    ])
+    #expect(UsageMenu.sectionTitles(for: failed, formatter: formatter, now: now, locale: posix) == [
+        "Claude\tUnavailable",
+        "\tTokens\tUnavailable",
+        "The saved Claude Code login expired.",
+    ])
 }

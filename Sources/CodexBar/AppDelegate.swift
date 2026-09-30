@@ -314,7 +314,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return status
             }
         }
-        usageMenu.render(providers: [codex] + others, isRefreshing: codex.isRefreshing)
+        usageMenu.render(
+            providers: [codex] + others,
+            isRefreshing: codex.isRefreshing || !refreshingProviders.isEmpty || !localUsageRefreshing.isEmpty
+        )
     }
 
     @objc private func updateCountdown() {
