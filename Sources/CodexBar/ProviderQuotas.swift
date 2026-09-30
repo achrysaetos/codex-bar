@@ -63,7 +63,12 @@ struct QuotaWindow: Equatable, Sendable {
     let resetsAt: Date?
 
     /// A window whose reset time has passed has reset, even if no newer read arrived.
+    /// An unused 5-hour window hasn't started, so it counts down the full five hours.
     func current(at now: Date) -> QuotaWindow {
+        if kind == .fiveHour, let length = kind.length,
+           remainingPercent == 100 || resetsAt.map({ $0 <= now }) == true {
+            return QuotaWindow(kind: kind, remainingPercent: 100, resetsAt: now.addingTimeInterval(length))
+        }
         guard let resetsAt, resetsAt <= now else { return self }
         return QuotaWindow(
             kind: kind,

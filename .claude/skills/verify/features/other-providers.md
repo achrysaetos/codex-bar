@@ -31,4 +31,4 @@ Preconditions:
 - These endpoints are undocumented. A parse failure shows `<Provider> returned usage Codex Bar could not read.` and means the response shape changed.
 - Anthropic rate-limits the Claude usage endpoint. Repeated Refresh Now presses can produce the rate-limit line. Wait a few minutes before counting it as a failure.
 - A pending keychain prompt keeps the Claude read in flight with no section shown. Refresh Now stays enabled.
-- The OpenCode Go reset time on an unused 5-hour window slides forward on every read, so it stays near 5h until you use the window.
+- Any 5-hour window at 100% hasn't started, so it always shows `5h`, whatever reset time the provider reports.

@@ -129,6 +129,7 @@ final class UsageMenu: NSObject {
         now: Date,
         locale: Locale = .current
     ) -> [String] {
+        let status = status.current(at: now)
         var rows: [[String]]
         if let windows = status.windows {
             rows = windows.map { window in
