@@ -317,7 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageMenu.render(
             providers: sortedProviders(
                 [codex] + others,
-                by: UserDefaults.standard.stringArray(forKey: "providerOrder") ?? []
+                by: UserDefaults(suiteName: "CodexBar")?.stringArray(forKey: "providerOrder") ?? []
             ),
             isRefreshing: codex.isRefreshing || !refreshingProviders.isEmpty || !localUsageRefreshing.isEmpty
         )

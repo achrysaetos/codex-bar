@@ -21,11 +21,18 @@ swift build -c release
 
 ## Run
 
+Build the app bundle and open it:
+
 ```sh
-./codex-bar
+./bundle.sh
+open CodexBar.app
 ```
 
-The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item.
+Codex Bar stays out of the Dock and keeps running after you close the terminal, until you choose **Quit Codex Bar** from its menu. It does not install a login item. After changing the code, quit Codex Bar, run `./bundle.sh` again, and reopen it.
+
+An app opened from Finder does not inherit your terminal's PATH, so at launch Codex Bar reads the PATH from an interactive login shell (`$SHELL -l -i`) and adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.bun/bin`, and `~/.local/bin`. That is how it finds `codex`, `node`, and `bunx`.
+
+For development, `./codex-bar` builds and runs the release executable in the foreground of the terminal.
 
 The menu-bar text shows the remaining quota in each provider's five-hour window and the countdown to its reset. With only Codex it reads:
 

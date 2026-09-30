@@ -302,25 +302,34 @@ private func fetchQuota(
     }
 }
 
-/// Terminates the process after `timeout`, so an unanswered keychain prompt can't block polling forever.
+/// Terminates the process after `timeout`, so an unanswered keychain prompt or a hung shell can't block forever.
+func runProcessSync(
+    _ executableURL: URL,
+    arguments: [String],
+    timeout: TimeInterval = 30
+) -> (status: Int32, output: Data)? {
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = executableURL
+    process.arguments = arguments
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    guard (try? process.run()) != nil else { return nil }
+    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+        if process.isRunning { process.terminate() }
+    }
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return (process.terminationStatus, data)
+}
+
 func runProcess(
     _ executableURL: URL,
     arguments: [String],
     timeout: TimeInterval = 30
 ) async -> (status: Int32, output: Data)? {
     await Task.detached {
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = executableURL
-        process.arguments = arguments
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-            if process.isRunning { process.terminate() }
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, data)
+        runProcessSync(executableURL, arguments: arguments, timeout: timeout)
     }.value
 }
