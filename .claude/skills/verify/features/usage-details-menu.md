@@ -1,13 +1,14 @@
 # Usage details menu
 
-Opening the status item shows one section per provider. The Codex section has a `Codex` header, one line per quota window with its percentage left and a countdown to its reset (hours and minutes for 5-hour, days and hours for weekly, weeks and days for monthly), the rolling token totals for the last 1, 7, and 30 days, and a status line only when something needs attention.
+Opening the status item shows one group of rows per provider, separated by lines. Each row has aligned columns: the provider name (first row of the group only), the window, the percentage left, and a countdown to its reset in the window's units (hours and minutes for 5-hour, days and hours for weekly, weeks and days for monthly). The last row of each group is the token summary. The only extra line is a failure note.
 
 ## Sub-features
 
-- `menu-header` starts the section with `Codex`.
-- `menu-windows` lists `5-hour: <n>% left · resets in <h>h <m>m` and `Weekly: <n>% left · resets in <d>d <h>h`.
-- `menu-tokens` shows `Tokens: <a> (1d) · <b> (7d) · <c> (30d)` in compact units (K, M, B).
-- `menu-status` shows a status line such as `Refreshing…` or a failure message, and hides it when everything loaded.
+- `menu-rows` shows `Codex  5-hour  <n>% left  <h>h <m>m`, then `Weekly  <n>% left  <d>d <h>h`, with the name only on the first row.
+- `menu-tokens` shows `Tokens  <a> (1d) · <b> (7d) · <c> (30d)` in compact units (K, M, B).
+- `menu-align` lines up the window, percentage, and countdown columns across every provider group.
+- `menu-loading` shows `Codex  Loading…` in place of the window rows before the first read.
+- `menu-failure` adds one untabbed line with the failure message under the group.
 
 ## How to get to it (user POV)
 
@@ -19,14 +20,17 @@ Preconditions:
 
 - Live launch. `codex` is signed in and `bunx` is on PATH.
 
-- **Windows.** Wait for data. Run `$C wait '^item: Weekly: [0-9]+% left · resets in [0-9]+[dhm]' 20`. `$C state menu` shows `item: Codex` followed by `item: 5-hour: <n>% left · resets in <h>h <m>m`.
-- **Tokens.** Wait for ccusage. Run `$C wait '^item: Tokens: [0-9.]+[KMB]? \(1d\) · [0-9.]+[KMB]? \(7d\) · [0-9.]+[KMB]? \(30d\)$' 60`. The row matches.
-- **Status line hidden.** Once settled, `$C state settled` has no item between the `Tokens:` row and `Refresh Now`.
-- **Status line shown.** Run `$C stop` and `$C launch --no-codex`, then `$C state failure`. The section reads `Codex`, `Unavailable`, `Tokens: Unavailable`, then the failure message.
+Accessibility reports each row with literal tab characters between columns, so the patterns below use `[[:space:]]+`. Pipe `state` through `cat -vet` to see tabs as `^I`.
+
+- **Rows.** Run `$C wait '^item: Codex[[:space:]]+5-hour[[:space:]]+[0-9]+% left' 20`. `$C state menu` then shows `item: Codex^I5-hour^I<n>% left^I<countdown>` followed by `item: ^IWeekly^I<n>% left^I<countdown>`.
+- **Tokens.** Run `$C wait '^item: [[:space:]]*Tokens[[:space:]]+[0-9.]+[KMB]? \(1d\) · [0-9.]+[KMB]? \(7d\) · [0-9.]+[KMB]? \(30d\)$' 60`.
+- **Alignment.** Run `$C open`, capture the area below the status item with `screencapture -x -R <x>,0,560,330 <run dir>/NN-shot-open-menu.png`, then `$C close`. The percentage and countdown columns start at the same x in every group.
+- **No extra lines when settled.** Once settled, every `item:` row before `Refresh Now` contains a tab.
+- **Failure line.** Run `$C stop`, `$C launch --no-codex`, then `$C state failure`. The Codex group reads `Codex^IUnavailable`, `^ITokens^IUnavailable`, then the failure message without tabs.
 
 ## Gotchas
 
-- Opening the menu isn't needed. AX reads the items while it's closed, and `shot` captures only the status item, not the open menu.
+- Opening the menu isn't needed for reads. `state` reads the items while it's closed, and `shot` captures only the status item, not the open menu.
 - Window names fall back to `Primary` and `Secondary` when the server omits the window duration. That's the correct display, not a failure.
-- A window line without `· resets` means the provider sent no reset time for it.
+- A row without a countdown column means the provider sent no reset time, or the window is unused.
 - A cold `bunx` can take tens of seconds to download ccusage. Give the tokens wait 60 s or more on a fresh machine.

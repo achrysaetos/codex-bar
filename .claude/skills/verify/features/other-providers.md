@@ -21,7 +21,7 @@ Preconditions:
 - The user approved a live run that reads their Claude Code keychain login. macOS may show a keychain prompt for `security` that only the user can answer.
 - Live launch with `$C launch`.
 
-- **Sections.** Run `$C wait '^item: (Claude|OpenCode)$' 30`, then `$C state providers`. Each signed-in provider has a header followed by window lines matching `^item: (5-hour|Weekly|Monthly): [0-9]+% left`.
+- **Sections.** Run `$C wait '^item: (Claude|OpenCode)[[:space:]]+5-hour' 30`, then `$C state providers`. Each signed-in provider's first row starts with its name, and its window rows match `(5-hour|Weekly|Monthly)[[:space:]]+[0-9]+% left`.
 - **Title.** In the same state, `title:` matches `^title: Codex [0-9]+%.* · (Claude|OpenCode) [0-9]+%`.
 - **Failure line.** Read `stderr.log` in the run directory. Every failure is logged as `Codex Bar: <Provider> usage unavailable: <message>`, and the same message is the last line of that provider's section.
 - **Proof.** Run `$C shot providers`.

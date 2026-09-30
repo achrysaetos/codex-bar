@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `refresh-start` switches the item to `Refreshing…` and disables it.
+- `refresh-start` switches the item to `Refreshing…` and disables it until every provider's fetch and ccusage run finishes.
 - `refresh-finish` re-enables the item with a new `updated at` time.
 - `refresh-stale-label` appends `, stale` when the tokens came from account data and the account read failed.
 
@@ -27,6 +27,6 @@ Preconditions:
 
 ## Gotchas
 
-- `Refreshing…` also appears in the status row while ccusage runs, so the in-progress wait can match twice. That's expected.
+- Refresh Now is the only progress indicator. The provider rows keep their last values while a refresh runs.
 - A refresh finishing within the same minute shows the same `updated at` time. Prove the refresh ran with the `Refreshing…` capture, not a time change.
 - The `r` shortcut only works while the menu is open. AX `press` is the reliable way in.
