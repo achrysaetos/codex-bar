@@ -39,7 +39,7 @@ With more than one provider, each segment starts with a shorthand (`CX` Codex, `
 CX 13% (4h 25m) · CL 64% (2h 10m) · OC 100%
 ```
 
-A five-hour window with no usage has no countdown. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
+Every window shows its countdown, even at 100%. An unused window's countdown is the time it would reset if you started now. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
 
 Open the menu for aligned rows per provider with every window, the time until it resets, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time. While anything is loading, **Refresh Now** reads **Refreshing…**:
 

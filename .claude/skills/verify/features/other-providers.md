@@ -5,7 +5,7 @@ When Claude Code or OpenCode Go has a saved login on this Mac, the menu adds a s
 ## Sub-features
 
 - `claude-section` shows `Claude`, then `5-hour` and `Weekly` lines with percent left and a countdown to reset.
-- `go-section` shows `OpenCode`, then `5-hour`, `Weekly`, and `Monthly` lines. The monthly countdown is in weeks and days. An unused window has no countdown.
+- `go-section` shows `OpenCode`, then `5-hour`, `Weekly`, and `Monthly` lines. The monthly countdown is in weeks and days. Every window has a countdown, even at 100%.
 - `provider-failure` keeps the last windows and adds the failure line, such as `Claude is rate-limiting usage checks. Retrying later.`
 - `provider-absent` shows no section for a provider without a saved login.
 
@@ -31,4 +31,4 @@ Preconditions:
 - These endpoints are undocumented. A parse failure shows `<Provider> returned usage Codex Bar could not read.` and means the response shape changed.
 - Anthropic rate-limits the Claude usage endpoint. Repeated Refresh Now presses can produce the rate-limit line. Wait a few minutes before counting it as a failure.
 - A pending keychain prompt keeps the Claude read in flight with no section shown. Refresh Now stays enabled.
-- The OpenCode Go reset time on an unused 5-hour window slides forward on every read, so Codex Bar hides it.
+- The OpenCode Go reset time on an unused 5-hour window slides forward on every read, so it stays near 5h until you use the window.
