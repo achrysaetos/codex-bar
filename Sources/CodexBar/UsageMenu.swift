@@ -177,10 +177,11 @@ final class UsageMenu: NSObject {
     private static let menuFont = NSFont.menuFont(ofSize: 0)
 
     /// Places a tab stop after the widest cell of each column so every provider's rows line up.
+    /// A row's last cell is skipped: nothing follows it, so a long token summary can't push the countdowns right.
     private static func columnStyle(for titles: [String]) -> NSParagraphStyle {
         var columnWidths: [CGFloat] = []
         for title in titles where title.contains("\t") {
-            for (column, cell) in title.components(separatedBy: "\t").enumerated() {
+            for (column, cell) in title.components(separatedBy: "\t").dropLast().enumerated() {
                 let width = (cell as NSString).size(withAttributes: [.font: menuFont]).width
                 if column == columnWidths.count {
                     columnWidths.append(width)
@@ -191,7 +192,7 @@ final class UsageMenu: NSObject {
         }
         var location: CGFloat = 0
         let style = NSMutableParagraphStyle()
-        style.tabStops = columnWidths.dropLast().map { width in
+        style.tabStops = columnWidths.map { width in
             location += width + 16
             return NSTextTab(textAlignment: .left, location: location)
         }
