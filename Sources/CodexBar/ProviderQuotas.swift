@@ -13,7 +13,8 @@ enum Provider: String, Sendable {
         }
     }
 
-    var ccusageCommand: String {
+    /// Names the provider in the `providerOrder` setting and in its `ccusage` subcommand.
+    var id: String {
         switch self {
         case .codex: "codex"
         case .claude: "claude"
@@ -92,6 +93,16 @@ struct ProviderStatus: Equatable, Sendable {
         status.windows = windows?.map { $0.current(at: now) }
         return status
     }
+}
+
+/// Providers named in `order` come first, in that order; the rest keep their default order.
+func sortedProviders(_ statuses: [ProviderStatus], by order: [String]) -> [ProviderStatus] {
+    func rank(_ status: ProviderStatus) -> Int {
+        order.firstIndex(of: status.provider.id) ?? order.count
+    }
+    return statuses.enumerated()
+        .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+        .map(\.element)
 }
 
 enum QuotaFetchResult: Equatable, Sendable {

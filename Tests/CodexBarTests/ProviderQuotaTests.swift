@@ -77,3 +77,15 @@ import Testing
     #expect(result?.status != 0)
     #expect(startedAt.duration(to: clock.now) < .seconds(2))
 }
+
+@Test func providerOrderPutsNamedProvidersFirstAndKeepsTheRestInDefaultOrder() {
+    let defaults = [Provider.codex, .claude, .openCodeGo].map { ProviderStatus(provider: $0) }
+    func order(_ ids: [String]) -> [Provider] {
+        sortedProviders(defaults, by: ids).map(\.provider)
+    }
+
+    #expect(order(["opencode", "claude", "codex"]) == [.openCodeGo, .claude, .codex])
+    #expect(order(["claude"]) == [.claude, .codex, .openCodeGo])
+    #expect(order(["gemini", "opencode"]) == [.openCodeGo, .codex, .claude])
+    #expect(order([]) == [.codex, .claude, .openCodeGo])
+}

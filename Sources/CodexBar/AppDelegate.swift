@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usageMenu: UsageMenu!
     private static let providers: [Provider] = [.codex, .claude, .openCodeGo]
     private let ccusageReaders = Dictionary(uniqueKeysWithValues: providers.map {
-        ($0, CCUsageReader(command: $0.ccusageCommand))
+        ($0, CCUsageReader(command: $0.id))
     })
 
     private var connection: AppServerConnection?
@@ -315,7 +315,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         usageMenu.render(
-            providers: [codex] + others,
+            providers: sortedProviders(
+                [codex] + others,
+                by: UserDefaults.standard.stringArray(forKey: "providerOrder") ?? []
+            ),
             isRefreshing: codex.isRefreshing || !refreshingProviders.isEmpty || !localUsageRefreshing.isEmpty
         )
     }

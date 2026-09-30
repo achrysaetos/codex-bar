@@ -52,6 +52,20 @@ Refresh Now (updated at 9:41 AM)
 
 The token values cover today, the rolling last 7 days, and the rolling last 30 days. They come from the local usage logs read by pinned `ccusage@20.0.20`: `ccusage codex` for Codex, `ccusage claude` for Claude, and `ccusage opencode` for OpenCode Go. The OpenCode count covers every OpenCode model on this Mac, not only Go. For Codex, the official account buckets are used as a fallback. Local usage is read on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
 
+## Provider order
+
+Providers appear in the menu bar and the menu as Codex, Claude, then OpenCode. To change the order, list provider IDs (`codex`, `claude`, `opencode`) with `defaults`. Providers you leave out keep their default order after the ones you list. Codex Bar picks up the change within a minute, without a restart.
+
+```sh
+defaults write CodexBar providerOrder -array claude codex opencode
+```
+
+To return to the default order:
+
+```sh
+defaults delete CodexBar providerOrder
+```
+
 ## Credentials
 
 Codex Bar never reads `~/.codex/auth.json`. The Codex CLI authenticates its own app-server.
