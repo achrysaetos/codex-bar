@@ -104,10 +104,10 @@ final class UsageMenu: NSObject {
         let segments = providers.compactMap { status -> String? in
             // Every reader lists the 5-hour window first.
             if let fiveHour = status.windows?.first.flatMap(segment) {
-                return showsNames ? "\(status.provider.rawValue) \(fiveHour)" : fiveHour
+                return showsNames ? "\(status.provider.shortName) \(fiveHour)" : fiveHour
             }
             return showsNames && status.windows == nil && status.failureMessage != nil
-                ? "\(status.provider.rawValue) unavailable"
+                ? "\(status.provider.shortName) unavailable"
                 : nil
         }
 

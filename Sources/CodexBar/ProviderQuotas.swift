@@ -5,6 +5,14 @@ enum Provider: String, Sendable {
     case claude = "Claude"
     case openCodeGo = "OpenCode"
 
+    var shortName: String {
+        switch self {
+        case .codex: "CX"
+        case .claude: "CL"
+        case .openCodeGo: "OC"
+        }
+    }
+
     var ccusageCommand: String {
         switch self {
         case .codex: "codex"
