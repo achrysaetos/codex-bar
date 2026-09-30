@@ -4,6 +4,10 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let initializeRequestId = 0
     private static let reconnectDelays: [TimeInterval] = [2, 5, 15, 30, 60]
+    private static let quotaReaders: [(Provider, @Sendable () async -> QuotaFetchResult)] = [
+        (.claude, { await ClaudeQuota.fetch() }),
+        (.openCodeGo, { await OpenCodeGoQuota.fetch() }),
+    ]
 
     private var usageMenu: UsageMenu!
     private let ccusageReader = CCUsageReader()
@@ -21,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isRefreshing = false
     private var isLocalUsageRefreshing = false
     private var reconnectAttempt = 0
+    private var providerStatuses: [Provider: ProviderStatus] = [:]
+    private var refreshingProviders: Set<Provider> = []
 
     private var initializationTimeoutTimer: Timer?
     private var readTimeoutTimer: Timer?
@@ -37,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         render()
         startConnection()
         requestLocalTokenUsage()
+        requestProviderQuotas()
         pollTimer = Timer.scheduledTimer(
             timeInterval: 300,
             target: self,
@@ -254,6 +261,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func requestProviderQuotas() {
+        for (provider, fetch) in Self.quotaReaders where !refreshingProviders.contains(provider) {
+            refreshingProviders.insert(provider)
+            Task { [weak self] in
+                let result = await fetch()
+                self?.receive(result, for: provider)
+            }
+        }
+        render()
+    }
+
+    private func receive(_ result: QuotaFetchResult, for provider: Provider) {
+        refreshingProviders.remove(provider)
+        switch result {
+        case .notConfigured:
+            providerStatuses[provider] = nil
+        case let .windows(windows):
+            providerStatuses[provider] = ProviderStatus(provider: provider, windows: windows)
+        case let .failure(message):
+            log("\(provider.rawValue) usage unavailable: \(message)")
+            var status = providerStatuses[provider] ?? ProviderStatus(provider: provider)
+            status.failureMessage = message
+            providerStatuses[provider] = status
+        }
+        render()
+    }
+
     private func failAndReconnect(_ message: String) {
         guard reconnectTimer == nil else { return }
 
@@ -296,8 +330,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             failureMessage: failureMessage,
             isRefreshing: isRefreshing || isLocalUsageRefreshing
         )
+        let others = Self.quotaReaders.compactMap { provider, _ in
+            providerStatuses[provider].map { status in
+                var status = status
+                status.isRefreshing = refreshingProviders.contains(provider)
+                return status
+            }
+        }
         usageMenu.render(
-            providers: [codex],
+            providers: [codex] + others,
             tokenUsage: tokenUsage,
             isRefreshing: codex.isRefreshing
         )
@@ -324,6 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reconnectTimer?.invalidate()
         reconnectTimer = nil
         requestLocalTokenUsage()
+        requestProviderQuotas()
         if isInitialized {
             requestUsage()
         } else {
@@ -334,6 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func pollUsage() {
         requestUsage()
         requestLocalTokenUsage()
+        requestProviderQuotas()
     }
 
     @objc private func refreshAfterNotification() {
