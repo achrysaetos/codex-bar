@@ -1,18 +1,18 @@
 import Foundation
 
-public enum JSONLineBufferError: Error, Equatable, Sendable {
+enum JSONLineBufferError: Error, Equatable, Sendable {
     case lineTooLong(maxBytes: Int)
 }
 
-public struct JSONLineBuffer: Sendable {
+struct JSONLineBuffer: Sendable {
     private let maxLineBytes: Int
     private var bufferedData = Data()
 
-    public init(maxLineBytes: Int = 1_048_576) {
+    init(maxLineBytes: Int = 1_048_576) {
         self.maxLineBytes = maxLineBytes
     }
 
-    public mutating func append(_ data: Data) throws -> [Data] {
+    mutating func append(_ data: Data) throws -> [Data] {
         bufferedData.append(data)
         var lines: [Data] = []
         var lineStart = bufferedData.startIndex

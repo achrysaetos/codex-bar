@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import CodexBar
-@testable import CodexBarCore
 
 @Test @MainActor func statusTitleShowsBothCompactResetCountdowns() {
     #expect(UsageMenu.statusTitle(

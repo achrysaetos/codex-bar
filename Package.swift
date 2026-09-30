@@ -9,15 +9,7 @@ let package = Package(
         .executable(name: "CodexBar", targets: ["CodexBar"]),
     ],
     targets: [
-        .target(name: "CodexBarCore"),
-        .executableTarget(
-            name: "CodexBar",
-            dependencies: ["CodexBarCore"]
-        ),
-        .testTarget(
-            name: "CodexBarCoreTests",
-            dependencies: ["CodexBarCore"]
-        ),
+        .executableTarget(name: "CodexBar"),
         .testTarget(
             name: "CodexBarTests",
             dependencies: ["CodexBar"]

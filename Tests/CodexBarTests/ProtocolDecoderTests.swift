@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import CodexBarCore
+@testable import CodexBar
 
 @Test func initializeResponseIsRoutedByRequestID() throws {
     let message = try AppServerMessageDecoder().decode(Data(#"{"id":0,"result":{"userAgent":"codex"}}"#.utf8))

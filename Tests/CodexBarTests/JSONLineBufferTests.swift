@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import CodexBarCore
+@testable import CodexBar
 
 @Test func fragmentedJSONLineIsEmittedOnlyWhenComplete() throws {
     var buffer = JSONLineBuffer()

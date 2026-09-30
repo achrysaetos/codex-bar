@@ -1,6 +1,6 @@
 import Foundation
 
-public enum AppServerMessage: Equatable, Sendable {
+enum AppServerMessage: Equatable, Sendable {
     case response(id: Int)
     case rateLimitsResponse(id: Int, snapshot: RateLimitSnapshot)
     case tokenUsageResponse(id: Int, dailyUsageBuckets: [DailyTokenUsage]?)
@@ -9,10 +9,8 @@ public enum AppServerMessage: Equatable, Sendable {
     case ignored
 }
 
-public struct AppServerMessageDecoder: Sendable {
-    public init() {}
-
-    public func decode(_ data: Data) throws -> AppServerMessage {
+struct AppServerMessageDecoder: Sendable {
+    func decode(_ data: Data) throws -> AppServerMessage {
         let decoder = JSONDecoder()
         let metadata = try decoder.decode(MessageMetadata.self, from: data)
 
@@ -76,4 +74,9 @@ private struct RateLimitsUpdatedEnvelope: Decodable {
 
 private struct RateLimitsUpdatedParams: Decodable {
     let rateLimits: RateLimitSnapshot
+}
+
+struct DailyTokenUsage: Codable, Equatable, Sendable {
+    let startDate: String
+    let tokens: Int64
 }

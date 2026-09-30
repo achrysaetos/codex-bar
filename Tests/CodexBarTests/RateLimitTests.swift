@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import CodexBarCore
+@testable import CodexBar
 
 @Test func remainingPercentIsClamped() {
     #expect(RateLimitWindow(usedPercent: 87).remainingPercent == 13)

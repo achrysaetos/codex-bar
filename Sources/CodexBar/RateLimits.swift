@@ -1,11 +1,11 @@
 import Foundation
 
-public struct RateLimitWindow: Codable, Equatable, Sendable {
-    public let usedPercent: Int?
-    public let windowDurationMins: Int64?
-    public let resetsAt: Int64?
+struct RateLimitWindow: Codable, Equatable, Sendable {
+    let usedPercent: Int?
+    let windowDurationMins: Int64?
+    let resetsAt: Int64?
 
-    public init(
+    init(
         usedPercent: Int? = nil,
         windowDurationMins: Int64? = nil,
         resetsAt: Int64? = nil
@@ -15,11 +15,11 @@ public struct RateLimitWindow: Codable, Equatable, Sendable {
         self.resetsAt = resetsAt
     }
 
-    public var remainingPercent: Int? {
+    var remainingPercent: Int? {
         usedPercent.map { min(100, max(0, 100 - $0)) }
     }
 
-    public func displayName(fallback: String) -> String {
+    func displayName(fallback: String) -> String {
         switch windowDurationMins {
         case 300:
             "5-hour"
@@ -30,7 +30,7 @@ public struct RateLimitWindow: Codable, Equatable, Sendable {
         }
     }
 
-    public func merging(_ update: RateLimitWindow) -> RateLimitWindow {
+    func merging(_ update: RateLimitWindow) -> RateLimitWindow {
         RateLimitWindow(
             usedPercent: update.usedPercent ?? usedPercent,
             windowDurationMins: update.windowDurationMins ?? windowDurationMins,
@@ -39,12 +39,12 @@ public struct RateLimitWindow: Codable, Equatable, Sendable {
     }
 }
 
-public struct RateLimitSnapshot: Codable, Equatable, Sendable {
-    public let limitId: String?
-    public let primary: RateLimitWindow?
-    public let secondary: RateLimitWindow?
+struct RateLimitSnapshot: Codable, Equatable, Sendable {
+    let limitId: String?
+    let primary: RateLimitWindow?
+    let secondary: RateLimitWindow?
 
-    public init(
+    init(
         limitId: String? = nil,
         primary: RateLimitWindow? = nil,
         secondary: RateLimitWindow? = nil
@@ -54,7 +54,7 @@ public struct RateLimitSnapshot: Codable, Equatable, Sendable {
         self.secondary = secondary
     }
 
-    public func merging(_ update: RateLimitSnapshot) -> RateLimitSnapshot {
+    func merging(_ update: RateLimitSnapshot) -> RateLimitSnapshot {
         RateLimitSnapshot(
             limitId: update.limitId ?? limitId,
             primary: mergedWindow(primary, with: update.primary),
@@ -71,25 +71,25 @@ public struct RateLimitSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-public struct ResetTimeFormatter: Sendable {
+struct ResetTimeFormatter: Sendable {
     private let locale: Locale
     private let timeZone: TimeZone
 
-    public init(locale: Locale = .current, timeZone: TimeZone = .current) {
+    init(locale: Locale = .current, timeZone: TimeZone = .current) {
         self.locale = locale
         self.timeZone = timeZone
     }
 
-    public func string(epochSeconds: Int64?) -> String {
+    func string(epochSeconds: Int64?) -> String {
         guard let epochSeconds else { return "Unknown" }
         return string(epochSeconds: epochSeconds, dateStyle: .medium)
     }
 
-    public func timeString(epochSeconds: Int64) -> String {
+    func timeString(epochSeconds: Int64) -> String {
         string(epochSeconds: epochSeconds, dateStyle: .none)
     }
 
-    public func countdownString(resetEpochSeconds: Int64?, now: Date = Date()) -> String? {
+    func countdownString(resetEpochSeconds: Int64?, now: Date = Date()) -> String? {
         guard let resetEpochSeconds else { return nil }
 
         let remainingSeconds = max(
