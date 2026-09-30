@@ -145,3 +145,20 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
 
     #expect(title([codex, claude]) == "Codex unavailable · Claude 80% (2h)")
 }
+
+@Test @MainActor func everyProviderSectionShowsItsOwnTokenCounts() {
+    let tokens = TokenUsageSnapshot(
+        totals: TokenUsageTotals(day: 45_232_499, week: 120_000_000, month: 2_500_000_000),
+        source: .local,
+        reportingDate: now,
+        updatedAt: now
+    )
+    let claude = ProviderStatus(provider: .claude, windows: [window("5-hour", 80)], tokenUsage: tokens)
+    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [window("Monthly", 75)])
+
+    let claudeTitles = UsageMenu.sectionTitles(for: claude, formatter: ResetTimeFormatter())
+    let goTitles = UsageMenu.sectionTitles(for: openCodeGo, formatter: ResetTimeFormatter())
+
+    #expect(claudeTitles.contains { $0.hasPrefix("Tokens: 45.2M (1d) · 120.0M (7d) · 2.5B (30d)") })
+    #expect(goTitles.contains("Tokens: Unavailable"))
+}

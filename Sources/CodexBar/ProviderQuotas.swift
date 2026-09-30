@@ -6,6 +6,14 @@ enum Provider: String, Sendable {
     case openCodeGo = "OpenCode Go"
 
     var shortName: String { self == .openCodeGo ? "Go" : rawValue }
+
+    var ccusageCommand: String {
+        switch self {
+        case .codex: "codex"
+        case .claude: "claude"
+        case .openCodeGo: "opencode"
+        }
+    }
 }
 
 struct QuotaWindow: Equatable, Sendable {
@@ -23,6 +31,7 @@ struct QuotaWindow: Equatable, Sendable {
 struct ProviderStatus: Equatable, Sendable {
     let provider: Provider
     var windows: [QuotaWindow]?
+    var tokenUsage: TokenUsageSnapshot?
     var failureMessage: String?
     var isRefreshing = false
 

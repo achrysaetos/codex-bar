@@ -135,6 +135,7 @@ final class CCUsageReader: @unchecked Sendable {
         }
     }
 
+    private let command: String
     private let executableURL: URL
     private let arguments: [String]?
     private let now: @Sendable () -> Date
@@ -146,6 +147,7 @@ final class CCUsageReader: @unchecked Sendable {
     private var isCancelled = false
 
     init(
+        command: String = "codex",
         executableURL: URL = URL(fileURLWithPath: "/usr/bin/env"),
         arguments: [String]? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
@@ -153,6 +155,7 @@ final class CCUsageReader: @unchecked Sendable {
         timeout: TimeInterval = 30,
         shutdownGracePeriod: TimeInterval = 1
     ) {
+        self.command = command
         self.executableURL = executableURL
         self.arguments = arguments
         self.now = now
@@ -161,12 +164,16 @@ final class CCUsageReader: @unchecked Sendable {
         self.shutdownGracePeriod = shutdownGracePeriod
     }
 
-    static func defaultArguments(on date: Date, calendar: Calendar = .current) -> [String] {
+    static func defaultArguments(
+        command: String,
+        on date: Date,
+        calendar: Calendar = .current
+    ) -> [String] {
         let until = dateArgument(date, calendar: calendar)
         let since = calendar.date(byAdding: .day, value: -29, to: date)
             .map { dateArgument($0, calendar: calendar) } ?? until
         return [
-            "bunx", "ccusage@20.0.20", "codex", "daily",
+            "bunx", "ccusage@20.0.20", command, "daily",
             "--since", since, "--until", until,
             "--json", "--offline", "--no-cost", "--timezone", calendar.timeZone.identifier,
         ]
@@ -193,6 +200,7 @@ final class CCUsageReader: @unchecked Sendable {
 
         let reportingDate = now()
         let invocationArguments = arguments ?? Self.defaultArguments(
+            command: command,
             on: reportingDate,
             calendar: calendar
         )

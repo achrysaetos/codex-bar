@@ -17,14 +17,18 @@ import Testing
 @Test func ccusageInvocationIsPinnedAndOffline() {
     let calendar = testCalendar()
 
-    #expect(CCUsageReader.defaultArguments(
-        on: testDate(year: 2026, month: 8, day: 25, calendar: calendar),
-        calendar: calendar
-    ) == [
-        "bunx", "ccusage@20.0.20", "codex", "daily",
-        "--since", "20260727", "--until", "20260825",
-        "--json", "--offline", "--no-cost", "--timezone", "America/Chicago",
-    ])
+    for provider in [Provider.codex, .claude, .openCodeGo] {
+        #expect(CCUsageReader.defaultArguments(
+            command: provider.ccusageCommand,
+            on: testDate(year: 2026, month: 8, day: 25, calendar: calendar),
+            calendar: calendar
+        ) == [
+            "bunx", "ccusage@20.0.20", provider.ccusageCommand, "daily",
+            "--since", "20260727", "--until", "20260825",
+            "--json", "--offline", "--no-cost", "--timezone", "America/Chicago",
+        ])
+    }
+    #expect([Provider.codex, .claude, .openCodeGo].map(\.ccusageCommand) == ["codex", "claude", "opencode"])
 }
 
 @Test func ccusageReportRejectsNegativeTokens() {

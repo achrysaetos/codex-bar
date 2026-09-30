@@ -32,11 +32,11 @@ final class UsageMenu: NSObject {
 
     func render(
         providers: [ProviderStatus],
-        tokenUsage: TokenUsageSnapshot?,
         isRefreshing: Bool
     ) {
         let now = Date()
         let providers = providers.map { $0.current(at: now) }
+        let codexTokenUsage = providers.first { $0.provider == .codex }?.tokenUsage
         statusItem.button?.title = Self.statusTitle(
             providers: providers,
             formatter: resetTimeFormatter,
@@ -44,7 +44,7 @@ final class UsageMenu: NSObject {
         )
 
         let entries: [String?] = providers.flatMap { status in
-            sectionTitles(for: status, tokenUsage: tokenUsage).map(Optional.some) + [nil]
+            Self.sectionTitles(for: status, formatter: resetTimeFormatter).map(Optional.some) + [nil]
         }
         let separatorLayout = entries.map { $0 == nil }
         if separatorLayout == renderedSeparatorLayout {
@@ -61,7 +61,7 @@ final class UsageMenu: NSObject {
             renderedSeparatorLayout = separatorLayout
         }
         refreshItem.title = Self.refreshTitle(
-            tokenUsage: tokenUsage,
+            tokenUsage: codexTokenUsage,
             formatter: resetTimeFormatter,
             accountDataIsStale: providers.first { $0.provider == .codex }?.failureMessage != nil,
             isRefreshing: isRefreshing
@@ -70,7 +70,7 @@ final class UsageMenu: NSObject {
 
         let accessibilityDescription = Self.spokenStatus(
             providers: providers,
-            tokenUsage: tokenUsage,
+            updatedAt: codexTokenUsage?.updatedAt,
             formatter: resetTimeFormatter,
             now: now
         )
@@ -119,43 +119,35 @@ final class UsageMenu: NSObject {
         return "Codex …"
     }
 
-    private func sectionTitles(
-        for status: ProviderStatus,
-        tokenUsage: TokenUsageSnapshot?
-    ) -> [String] {
+    static func sectionTitles(for status: ProviderStatus, formatter: ResetTimeFormatter) -> [String] {
         var titles = [status.provider.rawValue]
         if let windows = status.windows {
-            titles += windows.map(windowTitle)
+            titles += windows.map { windowTitle($0, formatter: formatter) }
         } else {
             titles.append(status.failureMessage == nil ? "Loading…" : "Unavailable")
         }
-        if status.provider == .codex {
-            titles.append(Self.usageSummaryTitle(
-                tokenUsage: tokenUsage,
-                isLoading: status.failureMessage == nil && (status.isRefreshing || status.windows == nil)
-            ))
-        }
-        if let statusLine = Self.statusLine(for: status, tokenUsage: tokenUsage) {
+        titles.append(usageSummaryTitle(
+            tokenUsage: status.tokenUsage,
+            isLoading: status.failureMessage == nil && (status.isRefreshing || status.windows == nil)
+        ))
+        if let statusLine = statusLine(for: status) {
             titles.append(statusLine)
         }
         return titles
     }
 
-    private func windowTitle(_ window: QuotaWindow) -> String {
+    private static func windowTitle(_ window: QuotaWindow, formatter: ResetTimeFormatter) -> String {
         guard let remainingPercent = window.remainingPercent else {
             return "\(window.name): Unavailable"
         }
         guard let resetsAt = window.resetsAt else {
             return "\(window.name): \(remainingPercent)% remaining"
         }
-        let reset = resetTimeFormatter.string(resetsAt)
+        let reset = formatter.string(resetsAt)
         return "\(window.name): \(remainingPercent)% remaining · resets \(reset)"
     }
 
-    private static func statusLine(
-        for status: ProviderStatus,
-        tokenUsage: TokenUsageSnapshot?
-    ) -> String? {
+    private static func statusLine(for status: ProviderStatus) -> String? {
         if let failureMessage = status.failureMessage { return failureMessage }
         if status.isRefreshing {
             return status.windows == nil ? "Connecting to \(status.provider.rawValue)…" : "Refreshing…"
@@ -167,7 +159,7 @@ final class UsageMenu: NSObject {
         if windows.count < 2 || windows.contains(where: { $0.remainingPercent == nil }) {
             return "Some quota windows are unavailable."
         }
-        if tokenUsage == nil { return "Today's token usage is unavailable." }
+        if status.tokenUsage == nil { return "Today's token usage is unavailable." }
         return nil
     }
 
@@ -230,7 +222,7 @@ final class UsageMenu: NSObject {
 
     private static func spokenStatus(
         providers: [ProviderStatus],
-        tokenUsage: TokenUsageSnapshot?,
+        updatedAt: Date?,
         formatter: ResetTimeFormatter,
         now: Date
     ) -> String {
@@ -245,11 +237,11 @@ final class UsageMenu: NSObject {
                 }
                 parts.append(part)
             }
-            if status.provider == .codex, let tokenUsage {
+            if let tokenUsage = status.tokenUsage {
                 let source = tokenUsage.source == .local ? "local" : "account"
-                parts.append("\(tokenUsage.totals.day) \(source) Codex tokens used today")
-                parts.append("\(tokenUsage.totals.week) tokens used in the last 7 days")
-                parts.append("\(tokenUsage.totals.month) tokens used in the last 30 days")
+                parts.append("\(tokenUsage.totals.day) \(source) \(name) tokens used today")
+                parts.append("\(tokenUsage.totals.week) in the last 7 days")
+                parts.append("\(tokenUsage.totals.month) in the last 30 days")
             }
             if let failureMessage = status.failureMessage {
                 parts.append(status.isStale ? "\(name) data is stale. \(failureMessage)" : failureMessage)
@@ -257,8 +249,8 @@ final class UsageMenu: NSObject {
                 parts.append("\(name) loading")
             }
         }
-        if let lastUpdated = tokenUsage?.updatedAt {
-            parts.append("updated at \(formatter.timeString(lastUpdated))")
+        if let updatedAt {
+            parts.append("updated at \(formatter.timeString(updatedAt))")
         }
         return parts.joined(separator: ", ")
     }

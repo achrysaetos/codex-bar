@@ -39,7 +39,7 @@ With more than one provider, it shows each provider's tightest window:
 Codex 13% (4h 25m) · Claude 64% (2h 10m) · Go 75% (3d)
 ```
 
-Open the menu for one section per provider with every window and its reset time, the Codex rolling token usage, any failure, and **Refresh Now** with the last update time:
+Open the menu for one section per provider with every window and its reset time, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time:
 
 ```text
 Codex
@@ -49,7 +49,7 @@ Tokens: 368.1M (1d) · 671.5M (7d) · 3.2B (30d)
 Refresh Now (updated at 9:41 AM)
 ```
 
-The token values cover today, the rolling last 7 days, and the rolling last 30 days. Token usage prefers the local totals reported by pinned `ccusage@20.0.20`; the official Codex account buckets are used only as a fallback. Local usage reads `~/.codex` on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
+The token values cover today, the rolling last 7 days, and the rolling last 30 days. They come from the local usage logs read by pinned `ccusage@20.0.20`: `ccusage codex` for Codex, `ccusage claude` for Claude, and `ccusage opencode` for OpenCode Go. The OpenCode count covers every OpenCode model on this Mac, not only Go. For Codex, the official account buckets are used as a fallback. Local usage is read on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
 
 ## Credentials
 

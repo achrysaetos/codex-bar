@@ -10,7 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ]
 
     private var usageMenu: UsageMenu!
-    private let ccusageReader = CCUsageReader()
+    private static let providers: [Provider] = [.codex, .claude, .openCodeGo]
+    private let ccusageReaders = Dictionary(uniqueKeysWithValues: providers.map {
+        ($0, CCUsageReader(command: $0.ccusageCommand))
+    })
 
     private var connection: AppServerConnection?
     private var connectionId = UUID()
@@ -20,10 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingTokenUsageRequestId: Int?
     private var snapshot: RateLimitSnapshot?
     private var accountTokenUsage: TokenUsageSnapshot?
-    private var localTokenUsage: TokenUsageSnapshot?
+    private var localTokenUsage: [Provider: TokenUsageSnapshot] = [:]
     private var failureMessage: String?
     private var isRefreshing = false
-    private var isLocalUsageRefreshing = false
+    private var localUsageRefreshing: Set<Provider> = []
     private var reconnectAttempt = 0
     private var providerStatuses: [Provider: ProviderStatus] = [:]
     private var refreshingProviders: Set<Provider> = []
@@ -50,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         invalidateTimers()
-        ccusageReader.cancelAndWait()
+        ccusageReaders.values.forEach { $0.cancelAndWait() }
         connection?.stopAndWait()
     }
 
@@ -209,26 +212,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func requestLocalTokenUsage() {
-        guard !isLocalUsageRefreshing else { return }
-        isLocalUsageRefreshing = true
-        render()
-        ccusageReader.read { [weak self] result in
-            guard let self else { return }
-            isLocalUsageRefreshing = false
-            switch result {
-            case let .success(measurement):
-                let now = Date()
-                localTokenUsage = TokenUsageSnapshot(
-                    totals: measurement.totals,
-                    source: .local,
-                    reportingDate: measurement.reportingDate,
-                    updatedAt: now
-                )
-            case let .failure(error):
-                log("Local token usage unavailable: \(error)")
+        for provider in Self.providers where !localUsageRefreshing.contains(provider) {
+            localUsageRefreshing.insert(provider)
+            ccusageReaders[provider]?.read { [weak self] result in
+                guard let self else { return }
+                localUsageRefreshing.remove(provider)
+                switch result {
+                case let .success(measurement):
+                    localTokenUsage[provider] = TokenUsageSnapshot(
+                        totals: measurement.totals,
+                        source: .local,
+                        reportingDate: measurement.reportingDate,
+                        updatedAt: Date()
+                    )
+                case let .failure(error):
+                    log("Local \(provider.rawValue) token usage unavailable: \(error)")
+                }
+                render()
             }
-            render()
         }
+        render()
     }
 
     private func requestProviderQuotas() {
@@ -291,28 +294,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func render() {
-        let tokenUsage = TokenUsageSnapshot.preferred(
-            local: localTokenUsage,
-            account: accountTokenUsage
-        )
         let codex = ProviderStatus(
             provider: .codex,
             windows: snapshot?.quotaWindows,
+            tokenUsage: TokenUsageSnapshot.preferred(
+                local: localTokenUsage[.codex],
+                account: accountTokenUsage
+            ),
             failureMessage: failureMessage,
-            isRefreshing: isRefreshing || isLocalUsageRefreshing
+            isRefreshing: isRefreshing || localUsageRefreshing.contains(.codex)
         )
         let others = Self.quotaReaders.compactMap { provider, _ in
             providerStatuses[provider].map { status in
                 var status = status
+                status.tokenUsage = TokenUsageSnapshot.preferred(local: localTokenUsage[provider], account: nil)
                 status.isRefreshing = refreshingProviders.contains(provider)
+                    || localUsageRefreshing.contains(provider)
                 return status
             }
         }
-        usageMenu.render(
-            providers: [codex] + others,
-            tokenUsage: tokenUsage,
-            isRefreshing: codex.isRefreshing
-        )
+        usageMenu.render(providers: [codex] + others, isRefreshing: codex.isRefreshing)
     }
 
     @objc private func updateCountdown() {
