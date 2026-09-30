@@ -137,7 +137,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "CX 62% (27m) · CL 100% · stale")
+    #expect(title([codex, claude]) == "CX 62% (27m) · CL 100% (4h 59m) · stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
@@ -194,4 +194,15 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         "\tUnavailable",
         "The saved Claude Code login expired.",
     ])
+}
+
+@Test func aPassedResetRollsForwardByTheWindowLengthWhenItIsKnown() {
+    let passed = now.addingTimeInterval(-60)
+
+    #expect(QuotaWindow(kind: .fiveHour, remainingPercent: 20, resetsAt: passed).current(at: now)
+        == QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: passed.addingTimeInterval(5 * 3_600)))
+    #expect(QuotaWindow(kind: .weekly, remainingPercent: 20, resetsAt: passed).current(at: now)
+        == QuotaWindow(kind: .weekly, remainingPercent: 100, resetsAt: passed.addingTimeInterval(7 * 86_400)))
+    #expect(QuotaWindow(kind: .monthly, remainingPercent: 20, resetsAt: passed).current(at: now)
+        == QuotaWindow(kind: .monthly, remainingPercent: 100, resetsAt: nil))
 }

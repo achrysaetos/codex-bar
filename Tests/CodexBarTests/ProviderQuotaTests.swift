@@ -38,7 +38,7 @@ import Testing
     let windows = try OpenCodeGoQuota.windows(from: Data(json.utf8))
 
     #expect(windows == [
-        QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: nil),
+        QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: Date(timeIntervalSince1970: 1_790_744_317.582)),
         QuotaWindow(kind: .weekly, remainingPercent: 88, resetsAt: Date(timeIntervalSince1970: 1_791_158_400)),
         QuotaWindow(kind: .monthly, remainingPercent: 75, resetsAt: Date(timeIntervalSince1970: 1_791_010_227)),
     ])

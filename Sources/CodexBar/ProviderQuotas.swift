@@ -40,6 +40,15 @@ struct QuotaWindow: Equatable, Sendable {
             }
         }
 
+        /// Nil when the window's length isn't known, so a passed reset can't be rolled forward.
+        var length: TimeInterval? {
+            switch self {
+            case .fiveHour: 5 * 60 * 60
+            case .weekly: 7 * 24 * 60 * 60
+            case .monthly, .primary, .secondary: nil
+            }
+        }
+
         var countdownUnits: CountdownUnits {
             switch self {
             case .fiveHour, .primary: .hoursMinutes
@@ -56,7 +65,11 @@ struct QuotaWindow: Equatable, Sendable {
     /// A window whose reset time has passed has reset, even if no newer read arrived.
     func current(at now: Date) -> QuotaWindow {
         guard let resetsAt, resetsAt <= now else { return self }
-        return QuotaWindow(kind: kind, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
+        return QuotaWindow(
+            kind: kind,
+            remainingPercent: remainingPercent.map { _ in 100 },
+            resetsAt: kind.length.map { resetsAt.addingTimeInterval($0) }
+        )
     }
 }
 
@@ -224,8 +237,7 @@ enum OpenCodeGoQuota {
                 QuotaWindow(
                     kind: kind,
                     remainingPercent: $0.percent.map { remainingPercent(used: $0) },
-                    // An unused rolling window reports a reset time that slides forward on every read.
-                    resetsAt: $0.percent == 0 ? nil : $0.resetsAt.flatMap(parseISO8601)
+                    resetsAt: $0.resetsAt.flatMap(parseISO8601)
                 )
             }
         }
