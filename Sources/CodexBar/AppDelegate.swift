@@ -62,17 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startConnection() {
         reconnectTimer?.invalidate()
         reconnectTimer = nil
-        initializationTimeoutTimer?.invalidate()
-        readTimeoutTimer?.invalidate()
-        notificationRefreshTimer?.invalidate()
-        pendingRateLimitRequestId = nil
-        pendingTokenUsageRequestId = nil
-        isInitialized = false
+        stopConnection()
         isRefreshing = snapshot != nil || accountTokenUsage != nil
         failureMessage = isRefreshing ? "Reconnecting to Codex…" : nil
         render()
 
-        connection?.stop()
         let newConnectionId = UUID()
         connectionId = newConnectionId
         let newConnection = AppServerConnection { [weak self] event in
@@ -263,14 +257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func failAndReconnect(_ message: String) {
         guard reconnectTimer == nil else { return }
 
-        initializationTimeoutTimer?.invalidate()
-        readTimeoutTimer?.invalidate()
-        notificationRefreshTimer?.invalidate()
-        pendingRateLimitRequestId = nil
-        pendingTokenUsageRequestId = nil
-        isInitialized = false
+        stopConnection()
         isRefreshing = false
-        connection?.stop()
 
         let delayIndex = min(reconnectAttempt, Self.reconnectDelays.count - 1)
         let delay = Self.reconnectDelays[delayIndex]
@@ -278,7 +266,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         failureMessage = "\(message) Reconnecting in \(Int(delay)) seconds."
         render()
 
-        reconnectTimer?.invalidate()
         reconnectTimer = Timer.scheduledTimer(
             timeInterval: delay,
             target: self,
@@ -286,6 +273,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             userInfo: nil,
             repeats: false
         )
+    }
+
+    private func stopConnection() {
+        initializationTimeoutTimer?.invalidate()
+        readTimeoutTimer?.invalidate()
+        notificationRefreshTimer?.invalidate()
+        pendingRateLimitRequestId = nil
+        pendingTokenUsageRequestId = nil
+        isInitialized = false
+        connection?.stop()
     }
 
     private func render() {
