@@ -12,6 +12,12 @@ struct QuotaWindow: Equatable, Sendable {
     let name: String
     let remainingPercent: Int?
     let resetsAt: Date?
+
+    /// A window whose reset time has passed has reset, even if no newer read arrived.
+    func current(at now: Date) -> QuotaWindow {
+        guard let resetsAt, resetsAt <= now else { return self }
+        return QuotaWindow(name: name, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
+    }
 }
 
 struct ProviderStatus: Equatable, Sendable {
@@ -21,16 +27,18 @@ struct ProviderStatus: Equatable, Sendable {
     var isRefreshing = false
 
     var isStale: Bool { failureMessage != nil && windows != nil }
+
+    func current(at now: Date) -> ProviderStatus {
+        var status = self
+        status.windows = windows?.map { $0.current(at: now) }
+        return status
+    }
 }
 
 enum QuotaFetchResult: Equatable, Sendable {
     case notConfigured
     case windows([QuotaWindow])
     case failure(String)
-}
-
-enum QuotaParseError: Error {
-    case invalidResponse
 }
 
 enum ClaudeQuota {
@@ -44,8 +52,14 @@ enum ClaudeQuota {
         case let .found(data):
             credential = data
         }
-        guard let token = accessToken(fromCredential: credential, now: Date()) else {
-            return .failure("Claude sign-in expired. Open Claude Code to refresh it.")
+        let token: String
+        switch self.credential(from: credential, now: Date()) {
+        case let .token(value):
+            token = value
+        case .expired:
+            return .failure("The saved Claude Code login expired. Run claude in a terminal to refresh it.")
+        case .unrecognized:
+            return .failure("Codex Bar did not recognize the saved Claude Code login.")
         }
 
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
@@ -54,21 +68,27 @@ enum ClaudeQuota {
         return await fetchQuota(request, provider: .claude, parse: windows(from:))
     }
 
-    static func accessToken(fromCredential data: Data, now: Date) -> String? {
-        struct Credential: Decodable {
+    enum Credential: Equatable {
+        case token(String)
+        case expired
+        case unrecognized
+    }
+
+    static func credential(from data: Data, now: Date) -> Credential {
+        struct Stored: Decodable {
             struct OAuth: Decodable {
                 let accessToken: String
                 let expiresAt: Double?
             }
             let claudeAiOauth: OAuth
         }
-        guard let oauth = try? JSONDecoder().decode(Credential.self, from: data).claudeAiOauth else {
-            return nil
+        guard let oauth = try? JSONDecoder().decode(Stored.self, from: data).claudeAiOauth else {
+            return .unrecognized
         }
         if let expiresAt = oauth.expiresAt, Date(timeIntervalSince1970: expiresAt / 1000) <= now {
-            return nil
+            return .expired
         }
-        return oauth.accessToken
+        return .token(oauth.accessToken)
     }
 
     static func windows(from data: Data) throws -> [QuotaWindow] {
@@ -141,7 +161,7 @@ enum OpenCodeGoQuota {
 
     static func windows(from data: Data) throws -> [QuotaWindow] {
         struct Limit: Decodable {
-            let percent: Double
+            let percent: Double?
             let resetsAt: String?
         }
         struct Usage: Decodable {
@@ -158,9 +178,9 @@ enum OpenCodeGoQuota {
             limit.map {
                 QuotaWindow(
                     name: name,
-                    remainingPercent: remainingPercent(used: $0.percent),
+                    remainingPercent: $0.percent.map { remainingPercent(used: $0) },
                     // An unused rolling window reports a reset time that slides forward on every read.
-                    resetsAt: $0.percent > 0 ? $0.resetsAt.flatMap(parseISO8601) : nil
+                    resetsAt: $0.percent == 0 ? nil : $0.resetsAt.flatMap(parseISO8601)
                 )
             }
         }
@@ -209,9 +229,11 @@ private func fetchQuota(
     }
 }
 
-private func runProcess(
+/// Terminates the process after `timeout`, so an unanswered keychain prompt can't block polling forever.
+func runProcess(
     _ executableURL: URL,
-    arguments: [String]
+    arguments: [String],
+    timeout: TimeInterval = 30
 ) async -> (status: Int32, output: Data)? {
     await Task.detached {
         let process = Process()
@@ -221,6 +243,9 @@ private func runProcess(
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if process.isRunning { process.terminate() }
+        }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus, data)

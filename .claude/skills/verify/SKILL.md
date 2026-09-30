@@ -19,7 +19,7 @@ $C launch --no-codex   # PATH=/usr/bin:/bin, so `codex` and `bunx` are missing (
 
 `launch` builds the release binary, starts `.build/release/CodexBar` in the background, and returns once the status item appears in the Accessibility tree (up to 20 s). It prints the pid, the first status-item title, and the evidence directory. It refuses to start while the previous run is still alive. Run `$C stop` first.
 
-Live mode is read-only against your account. It spawns its own `codex app-server` with your existing login and reads `~/.codex` through ccusage. Expect the first title to be `Codex …` and the real quota title within a few seconds.
+Live mode is read-only against your accounts. It spawns its own `codex app-server` with your existing login and reads `~/.codex` through ccusage. It also reads the saved Claude Code login from the keychain and the OpenCode Go key from opencode's `auth.json`, then calls both usage endpoints. `--no-codex` doesn't change that, because those reads don't use PATH. Get the user's approval before a live run on a machine where Claude Code is signed in: the keychain read is theirs to allow. Expect the first title to be `Codex …` and the real quota title within a few seconds.
 
 ## Doctor
 

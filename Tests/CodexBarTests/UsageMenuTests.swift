@@ -39,7 +39,7 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
     #expect(title([codex, claude, openCodeGo]) == "Codex 62% (27m) · Claude 20% (2d) · Go 75% (3d)")
 }
 
-@Test @MainActor func statusTitleOmitsProvidersWithoutDataAndMarksStaleData() {
+@Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
     let codex = ProviderStatus(
         provider: .codex,
         windows: [window("5-hour", 62, resetsIn: 1_620)],
@@ -47,7 +47,7 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
     )
     let claude = ProviderStatus(provider: .claude, windows: nil, failureMessage: "Claude sign-in expired.")
 
-    #expect(title([codex, claude]) == "Codex 62% (27m) · stale")
+    #expect(title([codex, claude]) == "Codex 62% (27m) · Claude unavailable · stale")
 }
 
 @Test @MainActor func statusTitleFallsBackWhenNoProviderHasQuota() {
@@ -126,4 +126,22 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
         accountDataIsStale: true,
         isRefreshing: false
     ) == "Refresh Now (updated at 3:04 AM, stale)")
+}
+
+@Test @MainActor func statusTitleTreatsAPassedResetAsAFreshWindow() {
+    let claude = ProviderStatus(
+        provider: .claude,
+        windows: [window("5-hour", 20, resetsIn: -60), window("Weekly", 50, resetsIn: 3_600)],
+        failureMessage: "Claude sign-in expired."
+    )
+    let codex = ProviderStatus(provider: .codex, windows: [window("5-hour", 62, resetsIn: 1_620)])
+
+    #expect(title([codex, claude]) == "Codex 62% (27m) · Claude 50% (1h) · stale")
+}
+
+@Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
+    let codex = ProviderStatus(provider: .codex, failureMessage: "The Codex CLI is unavailable.")
+    let claude = ProviderStatus(provider: .claude, windows: [window("5-hour", 80, resetsIn: 7_200)])
+
+    #expect(title([codex, claude]) == "Codex unavailable · Claude 80% (2h)")
 }

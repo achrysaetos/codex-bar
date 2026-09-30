@@ -22,13 +22,14 @@ import Testing
     #expect(windows.first?.resetsAt == Date(timeIntervalSince1970: 1_768_860_900))
 }
 
-@Test func claudeAccessTokenIsRejectedOnceExpired() {
+@Test func claudeCredentialDistinguishesExpiredFromUnrecognized() {
     let now = Date(timeIntervalSince1970: 1_790_000_000)
     let credential = Data(#"{"claudeAiOauth":{"accessToken":"token","refreshToken":"r","expiresAt":1790000060000,"scopes":["user:inference"]}}"#.utf8)
 
-    #expect(ClaudeQuota.accessToken(fromCredential: credential, now: now) == "token")
-    #expect(ClaudeQuota.accessToken(fromCredential: credential, now: now.addingTimeInterval(61)) == nil)
-    #expect(ClaudeQuota.accessToken(fromCredential: Data("not json".utf8), now: now) == nil)
+    #expect(ClaudeQuota.credential(from: credential, now: now) == .token("token"))
+    #expect(ClaudeQuota.credential(from: credential, now: now.addingTimeInterval(61)) == .expired)
+    #expect(ClaudeQuota.credential(from: Data("not json".utf8), now: now) == .unrecognized)
+    #expect(ClaudeQuota.credential(from: Data(#"{"other":{}}"#.utf8), now: now) == .unrecognized)
 }
 
 @Test func openCodeGoUsageMapsAllThreeWindows() throws {
@@ -57,4 +58,22 @@ import Testing
     defer { try? FileManager.default.removeItem(at: directory) }
 
     #expect(await OpenCodeGoQuota.fetch(environment: ["XDG_DATA_HOME": directory.path]) == .notConfigured)
+}
+
+@Test func openCodeGoWindowWithoutPercentIsUnavailableNotFatal() throws {
+    let json = #"{"usage":{"rolling":{"status":"limited","resetsAt":"2026-09-30T04:58:37.582Z"},"weekly":{"status":"ok","percent":10}}}"#
+
+    let windows = try OpenCodeGoQuota.windows(from: Data(json.utf8))
+
+    #expect(windows.map(\.remainingPercent) == [nil, 90])
+}
+
+@Test func processRunnerGivesUpAfterItsDeadline() async {
+    let clock = ContinuousClock()
+    let startedAt = clock.now
+
+    let result = await runProcess(URL(fileURLWithPath: "/bin/sleep"), arguments: ["5"], timeout: 0.2)
+
+    #expect(result?.status != 0)
+    #expect(startedAt.duration(to: clock.now) < .seconds(2))
 }

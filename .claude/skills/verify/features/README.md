@@ -34,3 +34,4 @@ Each feature file starts with an H1 title and one paragraph about the user-visib
 - [Refresh Now](refresh-now.md). Manual refresh with a live "updated at" time.
 - [Connection failure and reconnect](connection-failure.md). What the user sees when Codex is unavailable.
 - [Quit](quit.md). Quitting removes the item and stops the app-server.
+- [Claude and OpenCode Go](other-providers.md). Extra provider sections from saved logins.
