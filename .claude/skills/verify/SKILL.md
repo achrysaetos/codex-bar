@@ -52,7 +52,7 @@ item: Refresh Now (updated at 7:02 PM) [enabled]
 
 - `title:` is the menu-bar text. `description:` is the accessibility label, which is also the tooltip.
 - `item:` lines are the visible menu items in order. Separators are skipped. Hidden items are absent. Only actionable items carry `[enabled]`, because informational rows are disabled by design.
-- Provider rows are tab-separated columns, and only a group's first row starts with the provider name. Match with `[[:space:]]+` between columns, and anchor on stable words (`Refresh Now`, `Quit Codex Bar`, `Tokens`, `5-hour`, `Weekly`). Titles embed live numbers and times.
+- Provider rows are tab-separated columns, and only a group's first row starts with the provider name. Match with `[[:space:]]+` between columns, and anchor on stable words (`Refresh Now`, `Quit Codex Bar`, `(1d)`, `5-hour`, `Weekly`). Titles embed live numbers and times.
 - `press` works without opening the menu, the same as choosing the item.
 
 The feature map in `features/README.md` lists each user-facing feature and its recipe. Use it as the checklist.

@@ -46,7 +46,7 @@ Open the menu for aligned rows per provider with every window, the time until it
 ```text
 Codex     5-hour    13% left    4h 25m
           Weekly    30% left    1d 7h
-          Tokens: 368.1M (1d) · 671.5M (7d) · 3.2B (30d)
+          368.1M (1d) · 671.5M (7d) · 3.2B (30d)
 Refresh Now (updated at 9:41 AM)
 ```
 

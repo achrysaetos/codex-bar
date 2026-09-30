@@ -142,7 +142,7 @@ final class UsageMenu: NSObject {
         } else {
             rows = [[status.failureMessage == nil ? "Loading…" : "Unavailable"]]
         }
-        rows.append(["Tokens: " + tokenSummary(
+        rows.append([tokenSummary(
             tokenUsage: status.tokenUsage,
             locale: locale,
             isLoading: status.failureMessage == nil && (status.isRefreshing || status.windows == nil)
