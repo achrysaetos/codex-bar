@@ -5,7 +5,7 @@ enum Provider: String, Sendable {
     case claude = "Claude"
     case openCodeGo = "OpenCode Go"
 
-    var shortName: String { self == .openCodeGo ? "Go" : rawValue }
+    var shortName: String { self == .openCodeGo ? "OpenCode" : rawValue }
 
     var ccusageCommand: String {
         switch self {

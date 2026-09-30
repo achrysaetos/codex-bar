@@ -27,19 +27,13 @@ swift build -c release
 
 The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item.
 
-The menu-bar text shows the remaining quota in each provider's five-hour and weekly windows as `5h/weekly%`, followed by the countdown to the five-hour reset. With only Codex it reads:
+The menu-bar text shows, for each provider, the remaining quota in every window (five-hour, weekly, and for OpenCode Go also monthly), followed by the countdown to the five-hour reset:
 
 ```text
-13/30% (4h 25m)
+Codex (92%, 85%, 4h 22m) · Claude (44%, 61%, 55m) · OpenCode (100%, 100%, 75%)
 ```
 
-With more than one provider, each segment is named:
-
-```text
-Codex 13/30% (4h 25m) · Claude 64/80% (2h 10m) · Go 100/100%
-```
-
-A five-hour window with no usage has no countdown. Weekly reset times and the OpenCode Go monthly window are in the menu.
+A five-hour window with no usage has no countdown. Reset times for the other windows are in the menu.
 
 Open the menu for one section per provider with every window and its reset time, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time:
 
