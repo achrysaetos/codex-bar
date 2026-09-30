@@ -143,7 +143,6 @@ final class CCUsageReader: @unchecked Sendable {
     private let shutdownGracePeriod: TimeInterval
     private let queue = DispatchQueue(label: "com.codexbar.ccusage", qos: .utility)
     private let stateLock = NSLock()
-    private var isScheduled = false
     private var isCancelled = false
 
     init(
@@ -176,24 +175,8 @@ final class CCUsageReader: @unchecked Sendable {
     func read(
         completion: @escaping @MainActor @Sendable (Result<CCUsageMeasurement, Failure>) -> Void
     ) {
-        stateLock.lock()
-        if isCancelled {
-            stateLock.unlock()
-            Task { @MainActor in completion(.failure(.cancelled)) }
-            return
-        }
-        guard !isScheduled else {
-            stateLock.unlock()
-            return
-        }
-        isScheduled = true
-        stateLock.unlock()
-
         queue.async { [self] in
             let result = run()
-            stateLock.lock()
-            isScheduled = false
-            stateLock.unlock()
             Task { @MainActor in completion(result) }
         }
     }

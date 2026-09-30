@@ -3,7 +3,7 @@ import Foundation
 public enum AppServerMessage: Equatable, Sendable {
     case response(id: Int)
     case rateLimitsResponse(id: Int, snapshot: RateLimitSnapshot)
-    case tokenUsageResponse(id: Int, usage: AccountTokenUsage)
+    case tokenUsageResponse(id: Int, dailyUsageBuckets: [DailyTokenUsage]?)
     case rateLimitsUpdated(RateLimitSnapshot)
     case error(id: Int?, message: String)
     case ignored
@@ -33,18 +33,14 @@ public struct AppServerMessageDecoder: Sendable {
         }
 
         if let legacySnapshot = result.rateLimits {
-            let readResult = RateLimitsReadResult(
-                rateLimits: legacySnapshot,
-                rateLimitsByLimitId: result.rateLimitsByLimitId
+            return .rateLimitsResponse(
+                id: id,
+                snapshot: result.rateLimitsByLimitId?["codex"] ?? legacySnapshot
             )
-            return .rateLimitsResponse(id: id, snapshot: readResult.codexRateLimits)
         }
 
         if result.summary != nil {
-            return .tokenUsageResponse(
-                id: id,
-                usage: AccountTokenUsage(dailyUsageBuckets: result.dailyUsageBuckets)
-            )
+            return .tokenUsageResponse(id: id, dailyUsageBuckets: result.dailyUsageBuckets)
         }
 
         return .response(id: id)

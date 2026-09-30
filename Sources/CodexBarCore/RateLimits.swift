@@ -71,23 +71,6 @@ public struct RateLimitSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-public struct RateLimitsReadResult: Equatable, Sendable {
-    public let rateLimits: RateLimitSnapshot
-    public let rateLimitsByLimitId: [String: RateLimitSnapshot]?
-
-    public init(
-        rateLimits: RateLimitSnapshot,
-        rateLimitsByLimitId: [String: RateLimitSnapshot]? = nil
-    ) {
-        self.rateLimits = rateLimits
-        self.rateLimitsByLimitId = rateLimitsByLimitId
-    }
-
-    public var codexRateLimits: RateLimitSnapshot {
-        rateLimitsByLimitId?["codex"] ?? rateLimits
-    }
-}
-
 public struct ResetTimeFormatter: Sendable {
     private let locale: Locale
     private let timeZone: TimeZone

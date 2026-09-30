@@ -22,6 +22,17 @@ import Testing
     ))
 }
 
+@Test func rateLimitResponseFallsBackToLegacySnapshotWithoutCodexBucket() throws {
+    let json = #"{"id":7,"result":{"rateLimits":{"primary":{"usedPercent":42}},"rateLimitsByLimitId":{"other":{}}}}"#
+
+    let message = try AppServerMessageDecoder().decode(Data(json.utf8))
+
+    #expect(message == .rateLimitsResponse(
+        id: 7,
+        snapshot: RateLimitSnapshot(primary: RateLimitWindow(usedPercent: 42))
+    ))
+}
+
 @Test func sparseRateLimitNotificationIsDecoded() throws {
     let json = #"{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":88}}}}"#
 
@@ -37,10 +48,10 @@ import Testing
 
     #expect(message == .tokenUsageResponse(
         id: 8,
-        usage: AccountTokenUsage(dailyUsageBuckets: [
+        dailyUsageBuckets: [
             DailyTokenUsage(startDate: "2026-07-10", tokens: 200),
             DailyTokenUsage(startDate: "2026-07-11", tokens: 345),
-        ])
+        ]
     ))
 }
 
@@ -49,10 +60,7 @@ import Testing
 
     let message = try AppServerMessageDecoder().decode(Data(json.utf8))
 
-    #expect(message == .tokenUsageResponse(
-        id: 8,
-        usage: AccountTokenUsage(dailyUsageBuckets: nil)
-    ))
+    #expect(message == .tokenUsageResponse(id: 8, dailyUsageBuckets: nil))
 }
 
 @Test func protocolErrorsPreserveActionableMessage() throws {

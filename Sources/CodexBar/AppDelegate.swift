@@ -130,10 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reconnectAttempt = 0
             finishRefreshIfComplete()
 
-        case let .tokenUsageResponse(id, usage):
+        case let .tokenUsageResponse(id, dailyUsageBuckets):
             guard id == pendingTokenUsageRequestId else { return }
             pendingTokenUsageRequestId = nil
-            if let dailyUsageBuckets = usage.dailyUsageBuckets {
+            if let dailyUsageBuckets {
                 let now = Date()
                 let tokensByDate = Dictionary(
                     dailyUsageBuckets.map { ($0.startDate, $0.tokens) },

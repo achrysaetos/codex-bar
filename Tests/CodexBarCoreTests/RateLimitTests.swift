@@ -15,24 +15,6 @@ import Testing
     #expect(RateLimitWindow(windowDurationMins: 60).displayName(fallback: "Primary") == "Primary")
 }
 
-@Test func codexBucketTakesPrecedenceOverLegacySnapshot() {
-    let legacy = RateLimitSnapshot(primary: RateLimitWindow(usedPercent: 90))
-    let codex = RateLimitSnapshot(limitId: "codex", primary: RateLimitWindow(usedPercent: 25))
-    let response = RateLimitsReadResult(
-        rateLimits: legacy,
-        rateLimitsByLimitId: ["other": legacy, "codex": codex]
-    )
-
-    #expect(response.codexRateLimits == codex)
-}
-
-@Test func legacySnapshotIsUsedWhenCodexBucketIsMissing() {
-    let legacy = RateLimitSnapshot(primary: RateLimitWindow(usedPercent: 42))
-    let response = RateLimitsReadResult(rateLimits: legacy, rateLimitsByLimitId: ["other": .init()])
-
-    #expect(response.codexRateLimits == legacy)
-}
-
 @Test func sparseUpdatePreservesUnavailableMetadata() {
     let original = RateLimitSnapshot(
         limitId: "codex",
