@@ -246,41 +246,25 @@ final class CCUsageReader: @unchecked Sendable {
         guard pipe(&descriptors) == 0 else { return nil }
         let outputReadDescriptor = descriptors[0]
         let outputWriteDescriptor = descriptors[1]
-        guard
-            setCloseOnExec(outputReadDescriptor),
-            setCloseOnExec(outputWriteDescriptor)
-        else {
-            close(outputReadDescriptor)
-            close(outputWriteDescriptor)
-            return nil
-        }
-        let nullDescriptor = open("/dev/null", O_RDWR)
-        guard nullDescriptor >= 0, setCloseOnExec(nullDescriptor) else {
-            close(outputReadDescriptor)
+        let nullDescriptor = open("/dev/null", O_RDWR | O_CLOEXEC)
+        var didSpawn = false
+        defer {
             close(outputWriteDescriptor)
             if nullDescriptor >= 0 { close(nullDescriptor) }
-            return nil
+            if !didSpawn { close(outputReadDescriptor) }
         }
+        guard
+            nullDescriptor >= 0,
+            setCloseOnExec(outputReadDescriptor),
+            setCloseOnExec(outputWriteDescriptor)
+        else { return nil }
 
         var fileActions: posix_spawn_file_actions_t?
-        guard posix_spawn_file_actions_init(&fileActions) == 0 else {
-            close(outputReadDescriptor)
-            close(outputWriteDescriptor)
-            close(nullDescriptor)
-            return nil
-        }
+        guard posix_spawn_file_actions_init(&fileActions) == 0 else { return nil }
+        defer { posix_spawn_file_actions_destroy(&fileActions) }
         var attributes: posix_spawnattr_t?
-        guard posix_spawnattr_init(&attributes) == 0 else {
-            posix_spawn_file_actions_destroy(&fileActions)
-            close(outputReadDescriptor)
-            close(outputWriteDescriptor)
-            close(nullDescriptor)
-            return nil
-        }
-        defer {
-            posix_spawn_file_actions_destroy(&fileActions)
-            posix_spawnattr_destroy(&attributes)
-        }
+        guard posix_spawnattr_init(&attributes) == 0 else { return nil }
+        defer { posix_spawnattr_destroy(&attributes) }
 
         let actionsConfigured =
             posix_spawn_file_actions_adddup2(&fileActions, nullDescriptor, STDIN_FILENO) == 0
@@ -290,9 +274,6 @@ final class CCUsageReader: @unchecked Sendable {
                 STDOUT_FILENO
             ) == 0
             && posix_spawn_file_actions_adddup2(&fileActions, nullDescriptor, STDERR_FILENO) == 0
-            && posix_spawn_file_actions_addclose(&fileActions, outputReadDescriptor) == 0
-            && posix_spawn_file_actions_addclose(&fileActions, outputWriteDescriptor) == 0
-            && posix_spawn_file_actions_addclose(&fileActions, nullDescriptor) == 0
         var defaultSignals = sigset_t()
         sigemptyset(&defaultSignals)
         sigaddset(&defaultSignals, SIGTERM)
@@ -311,12 +292,7 @@ final class CCUsageReader: @unchecked Sendable {
             && posix_spawnattr_setpgroup(&attributes, 0) == 0
             && posix_spawnattr_setsigdefault(&attributes, &defaultSignals) == 0
             && posix_spawnattr_setsigmask(&attributes, &signalMask) == 0
-        guard actionsConfigured, attributesConfigured else {
-            close(outputReadDescriptor)
-            close(outputWriteDescriptor)
-            close(nullDescriptor)
-            return nil
-        }
+        guard actionsConfigured, attributesConfigured else { return nil }
 
         let argumentStrings = [executableURL.lastPathComponent] + arguments
         let environmentStrings = ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
@@ -335,12 +311,8 @@ final class CCUsageReader: @unchecked Sendable {
                 }
             }
         }
-        close(outputWriteDescriptor)
-        close(nullDescriptor)
-        guard spawnStatus == 0 else {
-            close(outputReadDescriptor)
-            return nil
-        }
+        guard spawnStatus == 0 else { return nil }
+        didSpawn = true
         return SpawnedInvocation(processGroupID: processID, outputDescriptor: outputReadDescriptor)
     }
 
@@ -431,18 +403,18 @@ final class CCUsageReader: @unchecked Sendable {
             }
         }
 
-        if processGroupHasMembersOtherThanLeader(invocation.processGroupID) {
-            terminateProcessGroup(invocation.processGroupID, waitStatus: &waitStatus)
-        } else if !reapLeader(invocation.processGroupID, waitStatus: &waitStatus) {
+        guard terminateProcessGroup(invocation.processGroupID, waitStatus: &waitStatus) else {
             return .invalidOutput
         }
         return .completed(output, exitStatus(from: waitStatus))
     }
 
+    /// Stops any descendants still in the group, then reaps the leader. Safe after a clean exit.
+    @discardableResult
     private func terminateProcessGroup(
         _ processGroupID: pid_t,
         waitStatus: inout Int32
-    ) {
+    ) -> Bool {
         kill(-processGroupID, SIGTERM)
         let deadline = ProcessInfo.processInfo.systemUptime + shutdownGracePeriod
         var groupHasExited = false
@@ -455,7 +427,7 @@ final class CCUsageReader: @unchecked Sendable {
         if !groupHasExited {
             kill(-processGroupID, SIGKILL)
         }
-        _ = reapLeader(processGroupID, waitStatus: &waitStatus)
+        return reapLeader(processGroupID, waitStatus: &waitStatus)
     }
 
     private func leaderHasExited(_ processID: pid_t) -> Bool? {
