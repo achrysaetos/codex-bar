@@ -40,9 +40,10 @@ import Testing
         timeZone: TimeZone(secondsFromGMT: 0)!
     )
 
-    #expect(formatter.string(epochSeconds: 1_704_164_640) == "Jan 2, 2024 at 3:04 AM")
-    #expect(formatter.string(epochSeconds: nil) == "Unknown")
-    #expect(formatter.timeString(epochSeconds: 1_704_164_640) == "3:04 AM")
+    let date = Date(timeIntervalSince1970: 1_704_164_640)
+
+    #expect(formatter.string(date) == "Jan 2, 2024 at 3:04 AM")
+    #expect(formatter.timeString(date) == "3:04 AM")
 }
 
 @Test func resetCountdownUsesCompactUnitsForItsScale() {
@@ -50,26 +51,26 @@ import Testing
     let now = Date(timeIntervalSince1970: 1_700_000_000)
 
     #expect(formatter.countdownString(
-        resetEpochSeconds: 1_700_115_140,
+        resetsAt: Date(timeIntervalSince1970: 1_700_115_140),
         now: now
     ) == "1d 7h")
     #expect(formatter.countdownString(
-        resetEpochSeconds: 1_700_015_841,
+        resetsAt: Date(timeIntervalSince1970: 1_700_015_841),
         now: now
     ) == "4h 25m")
     #expect(formatter.countdownString(
-        resetEpochSeconds: 1_700_002_520,
+        resetsAt: Date(timeIntervalSince1970: 1_700_002_520),
         now: now
     ) == "42m")
     #expect(formatter.countdownString(
-        resetEpochSeconds: 1_700_014_400,
+        resetsAt: Date(timeIntervalSince1970: 1_700_014_400),
         now: now
     ) == "4h")
     #expect(formatter.countdownString(
-        resetEpochSeconds: 1_700_086_400,
+        resetsAt: Date(timeIntervalSince1970: 1_700_086_400),
         now: now
     ) == "1d")
-    #expect(formatter.countdownString(resetEpochSeconds: 1_700_000_000, now: now) == "0m")
-    #expect(formatter.countdownString(resetEpochSeconds: 1_699_999_999, now: now) == "0m")
-    #expect(formatter.countdownString(resetEpochSeconds: nil, now: now) == nil)
+    #expect(formatter.countdownString(resetsAt: Date(timeIntervalSince1970: 1_700_000_000), now: now) == "0m")
+    #expect(formatter.countdownString(resetsAt: Date(timeIntervalSince1970: 1_699_999_999), now: now) == "0m")
+    #expect(formatter.countdownString(resetsAt: nil, now: now) == nil)
 }

@@ -6,13 +6,9 @@ final class UsageMenu: NSObject {
     private let refreshAction: @MainActor () -> Void
     private let quitAction: @MainActor () -> Void
     private let statusItem: NSStatusItem
-    private let primaryUsageItem = UsageMenu.informationalItem()
-    private let primaryResetItem = UsageMenu.informationalItem()
-    private let secondaryUsageItem = UsageMenu.informationalItem()
-    private let secondaryResetItem = UsageMenu.informationalItem()
-    private let tokenUsageItem = UsageMenu.informationalItem()
-    private let connectionStatusItem = UsageMenu.informationalItem()
+    private let menu = NSMenu()
     private let refreshItem: NSMenuItem
+    private let quitItem: NSMenuItem
 
     init(
         refreshAction: @escaping @MainActor () -> Void,
@@ -22,161 +18,141 @@ final class UsageMenu: NSObject {
         self.quitAction = quitAction
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         refreshItem = NSMenuItem(title: "Refresh Now", action: nil, keyEquivalent: "r")
+        quitItem = NSMenuItem(title: "Quit Codex Bar", action: nil, keyEquivalent: "q")
         super.init()
 
-        let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(primaryUsageItem)
-        menu.addItem(primaryResetItem)
-        menu.addItem(.separator())
-        menu.addItem(secondaryUsageItem)
-        menu.addItem(secondaryResetItem)
-        menu.addItem(.separator())
-        menu.addItem(tokenUsageItem)
-        menu.addItem(connectionStatusItem)
-        menu.addItem(.separator())
-
         refreshItem.action = #selector(refresh)
         refreshItem.target = self
-        menu.addItem(refreshItem)
-
-        let quitItem = NSMenuItem(
-            title: "Quit Codex Bar",
-            action: #selector(quit),
-            keyEquivalent: "q"
-        )
+        quitItem.action = #selector(quit)
         quitItem.target = self
-        menu.addItem(quitItem)
         statusItem.menu = menu
     }
 
     func render(
-        snapshot: RateLimitSnapshot?,
+        providers: [ProviderStatus],
         tokenUsage: TokenUsageSnapshot?,
-        failureMessage: String?,
         isRefreshing: Bool
     ) {
-        let primary = snapshot?.primary
-        let secondary = snapshot?.secondary
-        let primaryRemaining = primary?.remainingPercent
-        let secondaryRemaining = secondary?.remainingPercent
-        let primaryResetCountdown = resetTimeFormatter.countdownString(
-            resetEpochSeconds: primary?.resetsAt
-        )
-        let secondaryResetCountdown = resetTimeFormatter.countdownString(
-            resetEpochSeconds: secondary?.resetsAt
-        )
-        let todayTokens = tokenUsage?.totals.day
-        let isStale = failureMessage != nil && (snapshot != nil || todayTokens != nil)
-
+        let now = Date()
         statusItem.button?.title = Self.statusTitle(
-            primaryRemaining: primaryRemaining,
-            secondaryRemaining: secondaryRemaining,
-            primaryResetCountdown: primaryResetCountdown,
-            secondaryResetCountdown: secondaryResetCountdown,
-            hasSnapshot: snapshot != nil,
-            hasFailure: failureMessage != nil,
-            isStale: isStale
-        )
-        primaryUsageItem.title = usageTitle(
-            for: primary,
-            fallbackName: "Primary",
-            fallbackValue: snapshot == nil ? "Loading…" : "Unavailable"
-        )
-        primaryResetItem.title = "Resets: \(resetTimeFormatter.string(epochSeconds: primary?.resetsAt))"
-        secondaryUsageItem.title = usageTitle(
-            for: secondary,
-            fallbackName: "Secondary",
-            fallbackValue: snapshot == nil ? "Loading…" : "Unavailable"
-        )
-        secondaryResetItem.title = "Resets: \(resetTimeFormatter.string(epochSeconds: secondary?.resetsAt))"
-        tokenUsageItem.title = Self.usageSummaryTitle(
-            tokenUsage: tokenUsage,
-            isLoading: failureMessage == nil && (isRefreshing || snapshot == nil)
-        )
-        renderConnectionStatus(
-            snapshot: snapshot,
-            primaryRemaining: primaryRemaining,
-            secondaryRemaining: secondaryRemaining,
-            todayTokens: todayTokens,
-            failureMessage: failureMessage,
-            isRefreshing: isRefreshing
+            providers: providers,
+            formatter: resetTimeFormatter,
+            now: now
         )
 
+        menu.removeAllItems()
+        for status in providers {
+            for title in sectionTitles(for: status, tokenUsage: tokenUsage) {
+                menu.addItem(Self.informationalItem(title))
+            }
+            menu.addItem(.separator())
+        }
         refreshItem.title = Self.refreshTitle(
             tokenUsage: tokenUsage,
             formatter: resetTimeFormatter,
-            accountDataIsStale: failureMessage != nil,
+            accountDataIsStale: providers.first { $0.provider == .codex }?.failureMessage != nil,
             isRefreshing: isRefreshing
         )
         refreshItem.isEnabled = !isRefreshing
-        let accessibilityDescription = spokenStatus(
-            primaryRemaining: primaryRemaining,
-            secondaryRemaining: secondaryRemaining,
-            primaryResetCountdown: primaryResetCountdown,
-            secondaryResetCountdown: secondaryResetCountdown,
+        menu.addItem(refreshItem)
+        menu.addItem(quitItem)
+
+        let accessibilityDescription = Self.spokenStatus(
+            providers: providers,
             tokenUsage: tokenUsage,
-            hasSnapshot: snapshot != nil,
-            failureMessage: failureMessage,
-            isStale: isStale
+            formatter: resetTimeFormatter,
+            now: now
         )
         statusItem.button?.setAccessibilityLabel(accessibilityDescription)
         statusItem.button?.toolTip = accessibilityDescription
     }
 
     static func statusTitle(
-        primaryRemaining: Int?,
-        secondaryRemaining: Int?,
-        primaryResetCountdown: String?,
-        secondaryResetCountdown: String?,
-        hasSnapshot: Bool,
-        hasFailure: Bool,
-        isStale: Bool
+        providers: [ProviderStatus],
+        formatter: ResetTimeFormatter,
+        now: Date
     ) -> String {
-        let staleSuffix = isStale ? " · stale" : ""
-        let primaryStatus = statusSegment(
-            remainingPercent: primaryRemaining,
-            resetCountdown: primaryResetCountdown
-        )
-        let secondaryStatus = statusSegment(
-            remainingPercent: secondaryRemaining,
-            resetCountdown: secondaryResetCountdown
-        )
-        switch (primaryStatus, secondaryStatus) {
-        case let (.some(primaryStatus), .some(secondaryStatus)):
-            return "\(primaryStatus) · \(secondaryStatus)\(staleSuffix)"
-        case let (.some(primaryStatus), nil):
-            return "\(primaryStatus)\(staleSuffix)"
-        case let (nil, .some(secondaryStatus)):
-            return "\(secondaryStatus)\(staleSuffix)"
-        case (nil, nil) where hasFailure:
-            return "Codex unavailable"
-        case (nil, nil) where hasSnapshot:
-            return "Codex no quota"
-        case (nil, nil):
-            return "Codex …"
+        func segment(_ window: QuotaWindow) -> String? {
+            guard let remainingPercent = window.remainingPercent else { return nil }
+            guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, now: now) else {
+                return "\(remainingPercent)%"
+            }
+            return "\(remainingPercent)% (\(countdown))"
         }
+
+        let segments: [String]
+        if providers.count == 1 {
+            segments = (providers[0].windows ?? []).compactMap(segment)
+        } else {
+            segments = providers.compactMap { status in
+                let tightest = status.windows?
+                    .filter { $0.remainingPercent != nil }
+                    .min { $0.remainingPercent! < $1.remainingPercent! }
+                return tightest.flatMap(segment).map { "\(status.provider.shortName) \($0)" }
+            }
+        }
+
+        guard segments.isEmpty else {
+            let isStale = providers.contains { $0.isStale }
+            return segments.joined(separator: " · ") + (isStale ? " · stale" : "")
+        }
+        let codex = providers.first { $0.provider == .codex }
+        if codex?.failureMessage != nil { return "Codex unavailable" }
+        if codex?.windows != nil { return "Codex no quota" }
+        return "Codex …"
     }
 
-    private static func statusSegment(
-        remainingPercent: Int?,
-        resetCountdown: String?
+    private func sectionTitles(
+        for status: ProviderStatus,
+        tokenUsage: TokenUsageSnapshot?
+    ) -> [String] {
+        var titles = [status.provider.rawValue]
+        if let windows = status.windows {
+            titles += windows.map(windowTitle)
+        } else {
+            titles.append(status.failureMessage == nil ? "Loading…" : "Unavailable")
+        }
+        if status.provider == .codex {
+            titles.append(Self.usageSummaryTitle(
+                tokenUsage: tokenUsage,
+                isLoading: status.failureMessage == nil && (status.isRefreshing || status.windows == nil)
+            ))
+        }
+        if let statusLine = Self.statusLine(for: status, tokenUsage: tokenUsage) {
+            titles.append(statusLine)
+        }
+        return titles
+    }
+
+    private func windowTitle(_ window: QuotaWindow) -> String {
+        guard let remainingPercent = window.remainingPercent else {
+            return "\(window.name): Unavailable"
+        }
+        guard let resetsAt = window.resetsAt else {
+            return "\(window.name): \(remainingPercent)% remaining"
+        }
+        let reset = resetTimeFormatter.string(resetsAt)
+        return "\(window.name): \(remainingPercent)% remaining · resets \(reset)"
+    }
+
+    private static func statusLine(
+        for status: ProviderStatus,
+        tokenUsage: TokenUsageSnapshot?
     ) -> String? {
-        guard let remainingPercent else { return nil }
-        guard let resetCountdown else { return "\(remainingPercent)%" }
-        return "\(remainingPercent)% (\(resetCountdown))"
-    }
-
-    private func usageTitle(
-        for window: RateLimitWindow?,
-        fallbackName: String,
-        fallbackValue: String
-    ) -> String {
-        let name = window?.displayName(fallback: fallbackName) ?? fallbackName
-        guard let remainingPercent = window?.remainingPercent else {
-            return "\(name): \(fallbackValue)"
+        if let failureMessage = status.failureMessage { return failureMessage }
+        if status.isRefreshing {
+            return status.windows == nil ? "Connecting to \(status.provider.rawValue)…" : "Refreshing…"
         }
-        return "\(name): \(remainingPercent)% remaining"
+        guard status.provider == .codex, let windows = status.windows else { return nil }
+        if windows.isEmpty {
+            return "No ChatGPT rate limits are available. Sign in with codex login or try again."
+        }
+        if windows.count < 2 || windows.contains(where: { $0.remainingPercent == nil }) {
+            return "Some quota windows are unavailable."
+        }
+        if tokenUsage == nil { return "Today's token usage is unavailable." }
+        return nil
     }
 
     static func usageSummaryTitle(
@@ -200,7 +176,7 @@ final class UsageMenu: NSObject {
     ) -> String {
         if isRefreshing { return "Refreshing…" }
         let updatedTime = tokenUsage.map {
-            formatter.timeString(epochSeconds: Int64($0.updatedAt.timeIntervalSince1970))
+            formatter.timeString($0.updatedAt)
         } ?? "—"
         let isStale = accountDataIsStale && tokenUsage?.source == .account
         return "Refresh Now (updated at \(updatedTime)\(isStale ? ", stale" : ""))"
@@ -236,90 +212,43 @@ final class UsageMenu: NSObject {
         return String(format: "%.1f%@", locale: locale, scaledTokens, suffix)
     }
 
-    private func renderConnectionStatus(
-        snapshot: RateLimitSnapshot?,
-        primaryRemaining: Int?,
-        secondaryRemaining: Int?,
-        todayTokens: Int64?,
-        failureMessage: String?,
-        isRefreshing: Bool
-    ) {
-        if let failureMessage {
-            connectionStatusItem.title = failureMessage
-            connectionStatusItem.isHidden = false
-        } else if isRefreshing {
-            connectionStatusItem.title = snapshot == nil ? "Connecting to Codex…" : "Refreshing…"
-            connectionStatusItem.isHidden = false
-        } else if snapshot?.primary == nil && snapshot?.secondary == nil {
-            connectionStatusItem.title = "No ChatGPT rate limits are available. Sign in with codex login or try again."
-            connectionStatusItem.isHidden = false
-        } else if primaryRemaining == nil || secondaryRemaining == nil {
-            connectionStatusItem.title = "Some quota windows are unavailable."
-            connectionStatusItem.isHidden = false
-        } else if todayTokens == nil {
-            connectionStatusItem.title = "Today's token usage is unavailable."
-            connectionStatusItem.isHidden = false
-        } else {
-            connectionStatusItem.isHidden = true
-        }
-    }
-
-    private func spokenStatus(
-        primaryRemaining: Int?,
-        secondaryRemaining: Int?,
-        primaryResetCountdown: String?,
-        secondaryResetCountdown: String?,
+    private static func spokenStatus(
+        providers: [ProviderStatus],
         tokenUsage: TokenUsageSnapshot?,
-        hasSnapshot: Bool,
-        failureMessage: String?,
-        isStale: Bool
+        formatter: ResetTimeFormatter,
+        now: Date
     ) -> String {
-        var parts = ["Codex usage"]
-        if let primaryRemaining {
-            parts.append("\(primaryRemaining) percent remaining in the five-hour window")
-            if let primaryResetCountdown {
-                parts.append("five-hour window resets in \(primaryResetCountdown)")
+        var parts = ["Codex Bar usage"]
+        for status in providers {
+            let name = status.provider.rawValue
+            for window in status.windows ?? [] {
+                guard let remainingPercent = window.remainingPercent else { continue }
+                var part = "\(name) \(remainingPercent) percent remaining in the \(window.name) window"
+                if let countdown = formatter.countdownString(resetsAt: window.resetsAt, now: now) {
+                    part += ", resets in \(countdown)"
+                }
+                parts.append(part)
             }
-        }
-        if let secondaryRemaining {
-            parts.append("\(secondaryRemaining) percent remaining in the weekly window")
-            if let secondaryResetCountdown {
-                parts.append("weekly window resets in \(secondaryResetCountdown)")
+            if status.provider == .codex, let tokenUsage {
+                let source = tokenUsage.source == .local ? "local" : "account"
+                parts.append("\(tokenUsage.totals.day) \(source) Codex tokens used today")
+                parts.append("\(tokenUsage.totals.week) tokens used in the last 7 days")
+                parts.append("\(tokenUsage.totals.month) tokens used in the last 30 days")
             }
-        }
-        if let tokenUsage {
-            let source = tokenUsage.source == .local ? "local" : "account"
-            parts.append("\(tokenUsage.totals.day) \(source) tokens used today")
-            parts.append("\(tokenUsage.totals.week) tokens used in the last 7 days")
-            parts.append("\(tokenUsage.totals.month) tokens used in the last 30 days")
-        } else if hasSnapshot {
-            parts.append("today's token usage is unavailable")
+            if let failureMessage = status.failureMessage {
+                parts.append(status.isStale ? "\(name) data is stale. \(failureMessage)" : failureMessage)
+            } else if status.windows == nil {
+                parts.append("\(name) loading")
+            }
         }
         if let lastUpdated = tokenUsage?.updatedAt {
-            let updatedTime = resetTimeFormatter.timeString(
-                epochSeconds: Int64(lastUpdated.timeIntervalSince1970)
-            )
-            parts.append("updated at \(updatedTime)")
-        }
-        if primaryRemaining == nil, secondaryRemaining == nil {
-            if let failureMessage {
-                parts.append(failureMessage)
-            } else {
-                parts.append(hasSnapshot ? "no ChatGPT rate limits are available" : "loading")
-            }
-        } else {
-            if primaryRemaining == nil || secondaryRemaining == nil {
-                parts.append("some quota windows are unavailable")
-            }
-            if isStale {
-                parts.append("data is stale")
-            }
+            parts.append("updated at \(formatter.timeString(lastUpdated))")
         }
         return parts.joined(separator: ", ")
     }
 
-    private static func informationalItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private static func informationalItem(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
     }

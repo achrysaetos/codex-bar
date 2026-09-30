@@ -2,16 +2,58 @@ import Foundation
 import Testing
 @testable import CodexBar
 
-@Test @MainActor func statusTitleShowsBothCompactResetCountdowns() {
-    #expect(UsageMenu.statusTitle(
-        primaryRemaining: 13,
-        secondaryRemaining: 30,
-        primaryResetCountdown: "4h 25m",
-        secondaryResetCountdown: "1d 7h",
-        hasSnapshot: true,
-        hasFailure: false,
-        isStale: false
-    ) == "13% (4h 25m) · 30% (1d 7h)")
+private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInterval? = nil) -> QuotaWindow {
+    QuotaWindow(name: name, remainingPercent: remaining, resetsAt: seconds.map { now.addingTimeInterval($0) })
+}
+
+@MainActor private func title(_ providers: [ProviderStatus]) -> String {
+    UsageMenu.statusTitle(providers: providers, formatter: ResetTimeFormatter(), now: now)
+}
+
+@Test @MainActor func statusTitleShowsBothCodexWindowsWhenCodexIsTheOnlyProvider() {
+    let codex = ProviderStatus(provider: .codex, windows: [
+        window("5-hour", 13, resetsIn: 15_900),
+        window("Weekly", 30, resetsIn: 111_600),
+    ])
+
+    #expect(title([codex]) == "13% (4h 25m) · 30% (1d 7h)")
+}
+
+@Test @MainActor func statusTitleShowsEachProvidersTightestWindowByName() {
+    let codex = ProviderStatus(provider: .codex, windows: [
+        window("5-hour", 62, resetsIn: 1_620),
+        window("Weekly", 86, resetsIn: 511_200),
+    ])
+    let claude = ProviderStatus(provider: .claude, windows: [
+        window("5-hour", 80, resetsIn: 7_200),
+        window("Weekly", 20, resetsIn: 172_800),
+    ])
+    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [
+        window("5-hour", 100),
+        window("Weekly", 88, resetsIn: 345_600),
+        window("Monthly", 75, resetsIn: 259_200),
+    ])
+
+    #expect(title([codex, claude, openCodeGo]) == "Codex 62% (27m) · Claude 20% (2d) · Go 75% (3d)")
+}
+
+@Test @MainActor func statusTitleOmitsProvidersWithoutDataAndMarksStaleData() {
+    let codex = ProviderStatus(
+        provider: .codex,
+        windows: [window("5-hour", 62, resetsIn: 1_620)],
+        failureMessage: "The Codex usage request timed out."
+    )
+    let claude = ProviderStatus(provider: .claude, windows: nil, failureMessage: "Claude sign-in expired.")
+
+    #expect(title([codex, claude]) == "Codex 62% (27m) · stale")
+}
+
+@Test @MainActor func statusTitleFallsBackWhenNoProviderHasQuota() {
+    #expect(title([ProviderStatus(provider: .codex)]) == "Codex …")
+    #expect(title([ProviderStatus(provider: .codex, failureMessage: "down")]) == "Codex unavailable")
+    #expect(title([ProviderStatus(provider: .codex, windows: [])]) == "Codex no quota")
 }
 
 @Test @MainActor func usageSummaryShowsCompactRollingTokenCounts() {

@@ -54,6 +54,18 @@ struct RateLimitSnapshot: Codable, Equatable, Sendable {
         self.secondary = secondary
     }
 
+    var quotaWindows: [QuotaWindow] {
+        [(primary, "Primary"), (secondary, "Secondary")].compactMap { window, fallbackName in
+            window.map {
+                QuotaWindow(
+                    name: $0.displayName(fallback: fallbackName),
+                    remainingPercent: $0.remainingPercent,
+                    resetsAt: $0.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                )
+            }
+        }
+    }
+
     func merging(_ update: RateLimitSnapshot) -> RateLimitSnapshot {
         RateLimitSnapshot(
             limitId: update.limitId ?? limitId,
@@ -80,22 +92,18 @@ struct ResetTimeFormatter: Sendable {
         self.timeZone = timeZone
     }
 
-    func string(epochSeconds: Int64?) -> String {
-        guard let epochSeconds else { return "Unknown" }
-        return string(epochSeconds: epochSeconds, dateStyle: .medium)
+    func string(_ date: Date) -> String {
+        string(date, dateStyle: .medium)
     }
 
-    func timeString(epochSeconds: Int64) -> String {
-        string(epochSeconds: epochSeconds, dateStyle: .none)
+    func timeString(_ date: Date) -> String {
+        string(date, dateStyle: .none)
     }
 
-    func countdownString(resetEpochSeconds: Int64?, now: Date = Date()) -> String? {
-        guard let resetEpochSeconds else { return nil }
+    func countdownString(resetsAt: Date?, now: Date = Date()) -> String? {
+        guard let resetsAt else { return nil }
 
-        let remainingSeconds = max(
-            0,
-            TimeInterval(resetEpochSeconds) - now.timeIntervalSince1970
-        )
+        let remainingSeconds = max(0, resetsAt.timeIntervalSince(now))
         let remainingMinutes = Int(ceil(remainingSeconds / 60))
         let days = remainingMinutes / (24 * 60)
         let hours = (remainingMinutes % (24 * 60)) / 60
@@ -110,14 +118,14 @@ struct ResetTimeFormatter: Sendable {
         return "\(minutes)m"
     }
 
-    private func string(epochSeconds: Int64, dateStyle: DateFormatter.Style) -> String {
+    private func string(_ date: Date, dateStyle: DateFormatter.Style) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = timeZone
         formatter.dateStyle = dateStyle
         formatter.timeStyle = .short
         return formatter
-            .string(from: Date(timeIntervalSince1970: TimeInterval(epochSeconds)))
+            .string(from: date)
             .replacingOccurrences(of: "\u{202F}", with: " ")
             .replacingOccurrences(of: "\u{00A0}", with: " ")
     }

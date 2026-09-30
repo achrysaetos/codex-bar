@@ -4,6 +4,8 @@ enum Provider: String, Sendable {
     case codex = "Codex"
     case claude = "Claude"
     case openCodeGo = "OpenCode Go"
+
+    var shortName: String { self == .openCodeGo ? "Go" : rawValue }
 }
 
 struct QuotaWindow: Equatable, Sendable {

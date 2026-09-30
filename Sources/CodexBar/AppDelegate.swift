@@ -293,11 +293,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             local: localTokenUsage,
             account: accountTokenUsage
         )
-        usageMenu.render(
-            snapshot: snapshot,
-            tokenUsage: tokenUsage,
+        let codex = ProviderStatus(
+            provider: .codex,
+            windows: snapshot?.quotaWindows,
             failureMessage: failureMessage,
             isRefreshing: isRefreshing || isLocalUsageRefreshing
+        )
+        usageMenu.render(
+            providers: [codex],
+            tokenUsage: tokenUsage,
+            isRefreshing: codex.isRefreshing
         )
     }
 
