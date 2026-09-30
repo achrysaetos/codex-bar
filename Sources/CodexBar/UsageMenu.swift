@@ -121,7 +121,7 @@ final class UsageMenu: NSObject {
         return "Codex …"
     }
 
-    /// Rows are tab-separated columns: provider (first row only), label, value.
+    /// Rows are tab-separated columns: provider (first row only), label, value, countdown.
     /// A row without tabs is a failure note.
     static func sectionTitles(
         for status: ProviderStatus,
@@ -132,14 +132,12 @@ final class UsageMenu: NSObject {
         var rows: [[String]]
         if let windows = status.windows {
             rows = windows.map { window in
-                guard let remainingPercent = window.remainingPercent else {
-                    return [window.kind.name, "Unavailable"]
-                }
                 let units = window.kind.countdownUnits
-                guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) else {
-                    return [window.kind.name, "\(remainingPercent)% left"]
-                }
-                return [window.kind.name, "\(remainingPercent)% left · resets in \(countdown)"]
+                return [
+                    window.kind.name,
+                    window.remainingPercent.map { "\($0)% left" } ?? "Unavailable",
+                    formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) ?? "",
+                ]
             }
         } else {
             rows = [[status.failureMessage == nil ? "Loading…" : "Unavailable"]]
@@ -151,7 +149,8 @@ final class UsageMenu: NSObject {
         )])
 
         var titles = rows.enumerated().map { index, row in
-            ([index == 0 ? status.provider.rawValue : ""] + row).joined(separator: "\t")
+            let cells = [index == 0 ? status.provider.rawValue : ""] + row
+            return Array(cells.reversed().drop { $0.isEmpty }.reversed()).joined(separator: "\t")
         }
         if let note = status.failureMessage ?? noQuotaNote(for: status) {
             titles.append(note)
@@ -178,7 +177,7 @@ final class UsageMenu: NSObject {
     private static let menuFont = NSFont.menuFont(ofSize: 0)
 
     /// Places a tab stop after the widest cell of each column so every provider's rows line up.
-    /// A row's last cell is skipped because nothing follows it, so it never pushes a tab stop.
+    /// A row's last cell is skipped: nothing follows it, so a long token summary can't push the countdowns right.
     private static func columnStyle(for titles: [String]) -> NSParagraphStyle {
         var columnWidths: [CGFloat] = []
         for title in titles where title.contains("\t") {

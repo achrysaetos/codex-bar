@@ -44,8 +44,8 @@ A five-hour window with no usage has no countdown. In the menu, five-hour window
 Open the menu for aligned rows per provider with every window, the time until it resets, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time. While anything is loading, **Refresh Now** reads **Refreshing…**:
 
 ```text
-Codex     5-hour    13% left · resets in 4h 25m
-          Weekly    30% left · resets in 1d 7h
+Codex     5-hour    13% left    4h 25m
+          Weekly    30% left    1d 7h
           Tokens    368.1M (1d) · 671.5M (7d) · 3.2B (30d)
 Refresh Now (updated at 9:41 AM)
 ```
