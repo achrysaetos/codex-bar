@@ -7,7 +7,7 @@ import Testing
 
     let windows = try ClaudeQuota.windows(from: Data(json.utf8))
 
-    #expect(windows.map(\.name) == ["5-hour", "Weekly"])
+    #expect(windows.map(\.kind) == [.fiveHour, .weekly])
     #expect(windows.map(\.remainingPercent) == [76, 0])
     let fiveHourReset = try #require(windows[0].resetsAt)
     #expect(abs(fiveHourReset.timeIntervalSince1970 - 1_790_740_800.123456) < 0.001)
@@ -38,9 +38,9 @@ import Testing
     let windows = try OpenCodeGoQuota.windows(from: Data(json.utf8))
 
     #expect(windows == [
-        QuotaWindow(name: "5-hour", remainingPercent: 100, resetsAt: nil),
-        QuotaWindow(name: "Weekly", remainingPercent: 88, resetsAt: Date(timeIntervalSince1970: 1_791_158_400)),
-        QuotaWindow(name: "Monthly", remainingPercent: 75, resetsAt: Date(timeIntervalSince1970: 1_791_010_227)),
+        QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: nil),
+        QuotaWindow(kind: .weekly, remainingPercent: 88, resetsAt: Date(timeIntervalSince1970: 1_791_158_400)),
+        QuotaWindow(kind: .monthly, remainingPercent: 75, resetsAt: Date(timeIntervalSince1970: 1_791_010_227)),
     ])
 }
 

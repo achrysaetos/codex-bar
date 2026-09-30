@@ -3,9 +3,7 @@ import Foundation
 enum Provider: String, Sendable {
     case codex = "Codex"
     case claude = "Claude"
-    case openCodeGo = "OpenCode Go"
-
-    var shortName: String { self == .openCodeGo ? "Go" : rawValue }
+    case openCodeGo = "OpenCode"
 
     var ccusageCommand: String {
         switch self {
@@ -17,14 +15,40 @@ enum Provider: String, Sendable {
 }
 
 struct QuotaWindow: Equatable, Sendable {
-    let name: String
+    enum Kind: Equatable, Sendable {
+        case fiveHour
+        case weekly
+        case monthly
+        case primary
+        case secondary
+
+        var name: String {
+            switch self {
+            case .fiveHour: "5-hour"
+            case .weekly: "Weekly"
+            case .monthly: "Monthly"
+            case .primary: "Primary"
+            case .secondary: "Secondary"
+            }
+        }
+
+        var countdownUnits: CountdownUnits {
+            switch self {
+            case .fiveHour, .primary: .hoursMinutes
+            case .weekly, .secondary: .daysHours
+            case .monthly: .weeksDays
+            }
+        }
+    }
+
+    let kind: Kind
     let remainingPercent: Int?
     let resetsAt: Date?
 
     /// A window whose reset time has passed has reset, even if no newer read arrived.
     func current(at now: Date) -> QuotaWindow {
         guard let resetsAt, resetsAt <= now else { return self }
-        return QuotaWindow(name: name, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
+        return QuotaWindow(kind: kind, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
     }
 }
 
@@ -110,11 +134,11 @@ enum ClaudeQuota {
             let seven_day: Limit?
         }
         let usage = try JSONDecoder().decode(Usage.self, from: data)
-        let limits = [("5-hour", usage.five_hour), ("Weekly", usage.seven_day)]
-        return limits.compactMap { name, limit in
+        let limits: [(QuotaWindow.Kind, Limit?)] = [(.fiveHour, usage.five_hour), (.weekly, usage.seven_day)]
+        return limits.compactMap { kind, limit in
             limit.map {
                 QuotaWindow(
-                    name: name,
+                    kind: kind,
                     remainingPercent: $0.utilization.map { remainingPercent(used: $0) },
                     resetsAt: $0.resets_at.flatMap(parseISO8601)
                 )
@@ -182,11 +206,15 @@ enum OpenCodeGoQuota {
             let usage: Usage
         }
         let usage = try JSONDecoder().decode(Response.self, from: data).usage
-        let limits = [("5-hour", usage.rolling), ("Weekly", usage.weekly), ("Monthly", usage.monthly)]
-        return limits.compactMap { name, limit in
+        let limits: [(QuotaWindow.Kind, Limit?)] = [
+            (.fiveHour, usage.rolling),
+            (.weekly, usage.weekly),
+            (.monthly, usage.monthly),
+        ]
+        return limits.compactMap { kind, limit in
             limit.map {
                 QuotaWindow(
-                    name: name,
+                    kind: kind,
                     remainingPercent: $0.percent.map { remainingPercent(used: $0) },
                     // An unused rolling window reports a reset time that slides forward on every read.
                     resetsAt: $0.percent == 0 ? nil : $0.resetsAt.flatMap(parseISO8601)

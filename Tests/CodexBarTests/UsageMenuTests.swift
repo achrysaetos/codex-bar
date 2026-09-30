@@ -4,8 +4,8 @@ import Testing
 
 private let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInterval? = nil) -> QuotaWindow {
-    QuotaWindow(name: name, remainingPercent: remaining, resetsAt: seconds.map { now.addingTimeInterval($0) })
+private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn seconds: TimeInterval? = nil) -> QuotaWindow {
+    QuotaWindow(kind: kind, remainingPercent: remaining, resetsAt: seconds.map { now.addingTimeInterval($0) })
 }
 
 @MainActor private func title(_ providers: [ProviderStatus]) -> String {
@@ -14,8 +14,8 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
 
 @Test @MainActor func statusTitleShowsOnlyTheFiveHourWindowWhenCodexIsTheOnlyProvider() {
     let codex = ProviderStatus(provider: .codex, windows: [
-        window("5-hour", 13, resetsIn: 15_900),
-        window("Weekly", 30, resetsIn: 111_600),
+        window(.fiveHour, 13, resetsIn: 15_900),
+        window(.weekly, 30, resetsIn: 111_600),
     ])
 
     #expect(title([codex]) == "13% (4h 25m)")
@@ -23,26 +23,26 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
 
 @Test @MainActor func statusTitleShowsEachProvidersFiveHourWindowByName() {
     let codex = ProviderStatus(provider: .codex, windows: [
-        window("5-hour", 62, resetsIn: 1_620),
-        window("Weekly", 86, resetsIn: 511_200),
+        window(.fiveHour, 62, resetsIn: 1_620),
+        window(.weekly, 86, resetsIn: 511_200),
     ])
     let claude = ProviderStatus(provider: .claude, windows: [
-        window("5-hour", 80, resetsIn: 7_200),
-        window("Weekly", 20, resetsIn: 172_800),
+        window(.fiveHour, 80, resetsIn: 7_200),
+        window(.weekly, 20, resetsIn: 172_800),
     ])
     let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [
-        window("5-hour", 100),
-        window("Weekly", 88, resetsIn: 345_600),
-        window("Monthly", 75, resetsIn: 259_200),
+        window(.fiveHour, 100),
+        window(.weekly, 88, resetsIn: 345_600),
+        window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Codex 62% (27m) · Claude 80% (2h) · Go 100%")
+    #expect(title([codex, claude, openCodeGo]) == "Codex 62% (27m) · Claude 80% (2h) · OpenCode 100%")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
     let codex = ProviderStatus(
         provider: .codex,
-        windows: [window("5-hour", 62, resetsIn: 1_620)],
+        windows: [window(.fiveHour, 62, resetsIn: 1_620)],
         failureMessage: "The Codex usage request timed out."
     )
     let claude = ProviderStatus(provider: .claude, windows: nil, failureMessage: "Claude sign-in expired.")
@@ -131,17 +131,17 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
 @Test @MainActor func statusTitleTreatsAPassedResetAsAFreshWindow() {
     let claude = ProviderStatus(
         provider: .claude,
-        windows: [window("5-hour", 20, resetsIn: -60), window("Weekly", 50, resetsIn: 3_600)],
+        windows: [window(.fiveHour, 20, resetsIn: -60), window(.weekly, 50, resetsIn: 3_600)],
         failureMessage: "Claude sign-in expired."
     )
-    let codex = ProviderStatus(provider: .codex, windows: [window("5-hour", 62, resetsIn: 1_620)])
+    let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
     #expect(title([codex, claude]) == "Codex 62% (27m) · Claude 100% · stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
     let codex = ProviderStatus(provider: .codex, failureMessage: "The Codex CLI is unavailable.")
-    let claude = ProviderStatus(provider: .claude, windows: [window("5-hour", 80, resetsIn: 7_200)])
+    let claude = ProviderStatus(provider: .claude, windows: [window(.fiveHour, 80, resetsIn: 7_200)])
 
     #expect(title([codex, claude]) == "Codex unavailable · Claude 80% (2h)")
 }
@@ -153,12 +153,40 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
         reportingDate: now,
         updatedAt: now
     )
-    let claude = ProviderStatus(provider: .claude, windows: [window("5-hour", 80)], tokenUsage: tokens)
-    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [window("Monthly", 75)])
+    let claude = ProviderStatus(provider: .claude, windows: [window(.fiveHour, 80)], tokenUsage: tokens)
+    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [window(.monthly, 75)])
 
-    let claudeTitles = UsageMenu.sectionTitles(for: claude, formatter: ResetTimeFormatter())
-    let goTitles = UsageMenu.sectionTitles(for: openCodeGo, formatter: ResetTimeFormatter())
+    let claudeTitles = UsageMenu.sectionTitles(for: claude, formatter: ResetTimeFormatter(), now: now)
+    let goTitles = UsageMenu.sectionTitles(for: openCodeGo, formatter: ResetTimeFormatter(), now: now)
 
     #expect(claudeTitles.contains { $0.hasPrefix("Tokens: 45.2M (1d) · 120.0M (7d) · 2.5B (30d)") })
     #expect(goTitles.contains("Tokens: Unavailable"))
+}
+
+@Test @MainActor func menuWindowLinesShowPercentLeftAndACountdownInTheWindowsUnits() {
+    let codex = ProviderStatus(provider: .codex, windows: [
+        window(.fiveHour, 92, resetsIn: 15_300),
+        window(.weekly, 85, resetsIn: 511_200),
+    ])
+    let openCodeGo = ProviderStatus(provider: .openCodeGo, windows: [
+        window(.fiveHour, 100),
+        window(.weekly, 61, resetsIn: 39_600),
+        window(.monthly, 75, resetsIn: 1_468_800),
+    ])
+    let soonMonthly = ProviderStatus(provider: .openCodeGo, windows: [window(.monthly, 75, resetsIn: 273_600)])
+    let formatter = ResetTimeFormatter()
+
+    #expect(Array(UsageMenu.sectionTitles(for: codex, formatter: formatter, now: now).prefix(3)) == [
+        "Codex",
+        "5-hour: 92% left · resets in 4h 15m",
+        "Weekly: 85% left · resets in 5d 22h",
+    ])
+    #expect(Array(UsageMenu.sectionTitles(for: openCodeGo, formatter: formatter, now: now).prefix(4)) == [
+        "OpenCode",
+        "5-hour: 100% left",
+        "Weekly: 61% left · resets in 11h",
+        "Monthly: 75% left · resets in 2w 3d",
+    ])
+    #expect(UsageMenu.sectionTitles(for: soonMonthly, formatter: formatter, now: now)[1]
+        == "Monthly: 75% left · resets in 3d 4h")
 }

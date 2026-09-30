@@ -1,11 +1,11 @@
 # Usage details menu
 
-Opening the status item shows one section per provider. The Codex section has a `Codex` header, one line per quota window with its percentage remaining and reset date, the rolling token totals for the last 1, 7, and 30 days, and a status line only when something needs attention.
+Opening the status item shows one section per provider. The Codex section has a `Codex` header, one line per quota window with its percentage left and a countdown to its reset (hours and minutes for 5-hour, days and hours for weekly, weeks and days for monthly), the rolling token totals for the last 1, 7, and 30 days, and a status line only when something needs attention.
 
 ## Sub-features
 
 - `menu-header` starts the section with `Codex`.
-- `menu-windows` lists `5-hour: <n>% remaining · resets <date> at <time>` and the same for `Weekly`.
+- `menu-windows` lists `5-hour: <n>% left · resets in <h>h <m>m` and `Weekly: <n>% left · resets in <d>d <h>h`.
 - `menu-tokens` shows `Tokens: <a> (1d) · <b> (7d) · <c> (30d)` in compact units (K, M, B).
 - `menu-status` shows a status line such as `Refreshing…` or a failure message, and hides it when everything loaded.
 
@@ -19,7 +19,7 @@ Preconditions:
 
 - Live launch. `codex` is signed in and `bunx` is on PATH.
 
-- **Windows.** Wait for data. Run `$C wait '^item: Weekly: [0-9]+% remaining · resets ' 20`. `$C state menu` shows `item: Codex` followed by `item: 5-hour: <n>% remaining · resets <Mon> <d>, <yyyy> at <h:mm> <AM|PM>`.
+- **Windows.** Wait for data. Run `$C wait '^item: Weekly: [0-9]+% left · resets in [0-9]+[dhm]' 20`. `$C state menu` shows `item: Codex` followed by `item: 5-hour: <n>% left · resets in <h>h <m>m`.
 - **Tokens.** Wait for ccusage. Run `$C wait '^item: Tokens: [0-9.]+[KMB]? \(1d\) · [0-9.]+[KMB]? \(7d\) · [0-9.]+[KMB]? \(30d\)$' 60`. The row matches.
 - **Status line hidden.** Once settled, `$C state settled` has no item between the `Tokens:` row and `Refresh Now`.
 - **Status line shown.** Run `$C stop` and `$C launch --no-codex`, then `$C state failure`. The section reads `Codex`, `Unavailable`, `Tokens: Unavailable`, then the failure message.

@@ -19,12 +19,12 @@ struct RateLimitWindow: Codable, Equatable, Sendable {
         usedPercent.map { min(100, max(0, 100 - $0)) }
     }
 
-    func displayName(fallback: String) -> String {
+    func kind(fallback: QuotaWindow.Kind) -> QuotaWindow.Kind {
         switch windowDurationMins {
         case 300:
-            "5-hour"
+            .fiveHour
         case 10_080:
-            "Weekly"
+            .weekly
         default:
             fallback
         }
@@ -55,10 +55,10 @@ struct RateLimitSnapshot: Codable, Equatable, Sendable {
     }
 
     var quotaWindows: [QuotaWindow] {
-        [(primary, "Primary"), (secondary, "Secondary")].compactMap { window, fallbackName in
+        [(primary, QuotaWindow.Kind.primary), (secondary, .secondary)].compactMap { window, fallback in
             window.map {
                 QuotaWindow(
-                    name: $0.displayName(fallback: fallbackName),
+                    kind: $0.kind(fallback: fallback),
                     remainingPercent: $0.remainingPercent,
                     resetsAt: $0.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
                 )
@@ -83,6 +83,12 @@ struct RateLimitSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+enum CountdownUnits: Sendable {
+    case hoursMinutes
+    case daysHours
+    case weeksDays
+}
+
 struct ResetTimeFormatter: Sendable {
     private let locale: Locale
     private let timeZone: TimeZone
@@ -92,41 +98,35 @@ struct ResetTimeFormatter: Sendable {
         self.timeZone = timeZone
     }
 
-    func string(_ date: Date) -> String {
-        string(date, dateStyle: .medium)
-    }
-
     func timeString(_ date: Date) -> String {
-        string(date, dateStyle: .none)
-    }
-
-    func countdownString(resetsAt: Date?, now: Date = Date()) -> String? {
-        guard let resetsAt else { return nil }
-
-        let remainingSeconds = max(0, resetsAt.timeIntervalSince(now))
-        let remainingMinutes = Int(ceil(remainingSeconds / 60))
-        let days = remainingMinutes / (24 * 60)
-        let hours = (remainingMinutes % (24 * 60)) / 60
-        let minutes = remainingMinutes % 60
-
-        if days > 0 {
-            return hours > 0 ? "\(days)d \(hours)h" : "\(days)d"
-        }
-        if hours > 0 {
-            return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
-        }
-        return "\(minutes)m"
-    }
-
-    private func string(_ date: Date, dateStyle: DateFormatter.Style) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = timeZone
-        formatter.dateStyle = dateStyle
+        formatter.dateStyle = .none
         formatter.timeStyle = .short
         return formatter
             .string(from: date)
             .replacingOccurrences(of: "\u{202F}", with: " ")
             .replacingOccurrences(of: "\u{00A0}", with: " ")
+    }
+
+    /// Uses the largest unit pair `units` allows, dropping to the next smaller pair when the larger unit is zero.
+    func countdownString(resetsAt: Date?, units: CountdownUnits, now: Date = Date()) -> String? {
+        guard let resetsAt else { return nil }
+        let minutes = Int(ceil(max(0, resetsAt.timeIntervalSince(now)) / 60))
+
+        func pair(_ large: Int, _ largeUnit: String, _ small: Int, _ smallUnit: String) -> String {
+            small > 0 ? "\(large)\(largeUnit) \(small)\(smallUnit)" : "\(large)\(largeUnit)"
+        }
+        if units == .weeksDays, minutes >= 7 * 24 * 60 {
+            return pair(minutes / (7 * 24 * 60), "w", minutes % (7 * 24 * 60) / (24 * 60), "d")
+        }
+        if units != .hoursMinutes, minutes >= 24 * 60 {
+            return pair(minutes / (24 * 60), "d", minutes % (24 * 60) / 60, "h")
+        }
+        if minutes >= 60 {
+            return pair(minutes / 60, "h", minutes % 60, "m")
+        }
+        return "\(minutes)m"
     }
 }

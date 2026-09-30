@@ -46,7 +46,7 @@ $C quit                            # press "Quit Codex Bar", require exit within
 ```text
 title: 62% (31m) · 86% (5d 22h)
 description: Codex usage, 62 percent remaining in the five-hour window, ...
-item: 5-hour: 62% remaining
+item: 5-hour: 62% left · resets in 31m
 item: Refresh Now (updated at 7:02 PM) [enabled]
 ```
 

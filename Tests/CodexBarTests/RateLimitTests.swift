@@ -10,9 +10,9 @@ import Testing
 }
 
 @Test func knownWindowDurationsGetFriendlyNames() {
-    #expect(RateLimitWindow(windowDurationMins: 300).displayName(fallback: "Primary") == "5-hour")
-    #expect(RateLimitWindow(windowDurationMins: 10_080).displayName(fallback: "Secondary") == "Weekly")
-    #expect(RateLimitWindow(windowDurationMins: 60).displayName(fallback: "Primary") == "Primary")
+    #expect(RateLimitWindow(windowDurationMins: 300).kind(fallback: .primary) == .fiveHour)
+    #expect(RateLimitWindow(windowDurationMins: 10_080).kind(fallback: .secondary) == .weekly)
+    #expect(RateLimitWindow(windowDurationMins: 60).kind(fallback: .primary) == .primary)
 }
 
 @Test func sparseUpdatePreservesUnavailableMetadata() {
@@ -34,43 +34,32 @@ import Testing
     #expect(merged.secondary == original.secondary)
 }
 
-@Test func resetTimeFormattingCanBeMadeDeterministic() {
+@Test func updateTimeFormattingCanBeMadeDeterministic() {
     let formatter = ResetTimeFormatter(
         locale: Locale(identifier: "en_US_POSIX"),
         timeZone: TimeZone(secondsFromGMT: 0)!
     )
 
-    let date = Date(timeIntervalSince1970: 1_704_164_640)
-
-    #expect(formatter.string(date) == "Jan 2, 2024 at 3:04 AM")
-    #expect(formatter.timeString(date) == "3:04 AM")
+    #expect(formatter.timeString(Date(timeIntervalSince1970: 1_704_164_640)) == "3:04 AM")
 }
 
-@Test func resetCountdownUsesCompactUnitsForItsScale() {
+@Test func countdownsUseEachWindowsUnitsAndFallBackWhenTheLargerUnitIsZero() {
     let formatter = ResetTimeFormatter()
     let now = Date(timeIntervalSince1970: 1_700_000_000)
+    func countdown(_ seconds: TimeInterval?, _ units: CountdownUnits) -> String? {
+        formatter.countdownString(resetsAt: seconds.map { now.addingTimeInterval($0) }, units: units, now: now)
+    }
 
-    #expect(formatter.countdownString(
-        resetsAt: Date(timeIntervalSince1970: 1_700_115_140),
-        now: now
-    ) == "1d 7h")
-    #expect(formatter.countdownString(
-        resetsAt: Date(timeIntervalSince1970: 1_700_015_841),
-        now: now
-    ) == "4h 25m")
-    #expect(formatter.countdownString(
-        resetsAt: Date(timeIntervalSince1970: 1_700_002_520),
-        now: now
-    ) == "42m")
-    #expect(formatter.countdownString(
-        resetsAt: Date(timeIntervalSince1970: 1_700_014_400),
-        now: now
-    ) == "4h")
-    #expect(formatter.countdownString(
-        resetsAt: Date(timeIntervalSince1970: 1_700_086_400),
-        now: now
-    ) == "1d")
-    #expect(formatter.countdownString(resetsAt: Date(timeIntervalSince1970: 1_700_000_000), now: now) == "0m")
-    #expect(formatter.countdownString(resetsAt: Date(timeIntervalSince1970: 1_699_999_999), now: now) == "0m")
-    #expect(formatter.countdownString(resetsAt: nil, now: now) == nil)
+    #expect(countdown(15_900, .hoursMinutes) == "4h 25m")
+    #expect(countdown(14_400, .hoursMinutes) == "4h")
+    #expect(countdown(2_520, .hoursMinutes) == "42m")
+    #expect(countdown(0, .hoursMinutes) == "0m")
+    #expect(countdown(-1, .hoursMinutes) == "0m")
+    #expect(countdown(nil, .hoursMinutes) == nil)
+    #expect(countdown(511_200, .daysHours) == "5d 22h")
+    #expect(countdown(86_400, .daysHours) == "1d")
+    #expect(countdown(39_600, .daysHours) == "11h")
+    #expect(countdown(1_468_800, .weeksDays) == "2w 3d")
+    #expect(countdown(604_800, .weeksDays) == "1w")
+    #expect(countdown(273_600, .weeksDays) == "3d 4h")
 }

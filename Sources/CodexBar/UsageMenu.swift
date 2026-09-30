@@ -44,7 +44,7 @@ final class UsageMenu: NSObject {
         )
 
         let entries: [String?] = providers.flatMap { status in
-            Self.sectionTitles(for: status, formatter: resetTimeFormatter).map(Optional.some) + [nil]
+            Self.sectionTitles(for: status, formatter: resetTimeFormatter, now: now).map(Optional.some) + [nil]
         }
         let separatorLayout = entries.map { $0 == nil }
         if separatorLayout == renderedSeparatorLayout {
@@ -85,7 +85,8 @@ final class UsageMenu: NSObject {
     ) -> String {
         func segment(_ window: QuotaWindow) -> String? {
             guard let remainingPercent = window.remainingPercent else { return nil }
-            guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, now: now) else {
+            let units = window.kind.countdownUnits
+            guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) else {
                 return "\(remainingPercent)%"
             }
             return "\(remainingPercent)% (\(countdown))"
@@ -96,10 +97,10 @@ final class UsageMenu: NSObject {
         let segments = providers.compactMap { status -> String? in
             // Every reader lists the 5-hour window first.
             if let fiveHour = status.windows?.first.flatMap(segment) {
-                return showsNames ? "\(status.provider.shortName) \(fiveHour)" : fiveHour
+                return showsNames ? "\(status.provider.rawValue) \(fiveHour)" : fiveHour
             }
             return showsNames && status.windows == nil && status.failureMessage != nil
-                ? "\(status.provider.shortName) unavailable"
+                ? "\(status.provider.rawValue) unavailable"
                 : nil
         }
 
@@ -113,10 +114,14 @@ final class UsageMenu: NSObject {
         return "Codex …"
     }
 
-    static func sectionTitles(for status: ProviderStatus, formatter: ResetTimeFormatter) -> [String] {
+    static func sectionTitles(
+        for status: ProviderStatus,
+        formatter: ResetTimeFormatter,
+        now: Date
+    ) -> [String] {
         var titles = [status.provider.rawValue]
         if let windows = status.windows {
-            titles += windows.map { windowTitle($0, formatter: formatter) }
+            titles += windows.map { windowTitle($0, formatter: formatter, now: now) }
         } else {
             titles.append(status.failureMessage == nil ? "Loading…" : "Unavailable")
         }
@@ -130,15 +135,20 @@ final class UsageMenu: NSObject {
         return titles
     }
 
-    private static func windowTitle(_ window: QuotaWindow, formatter: ResetTimeFormatter) -> String {
+    private static func windowTitle(
+        _ window: QuotaWindow,
+        formatter: ResetTimeFormatter,
+        now: Date
+    ) -> String {
+        let name = window.kind.name
         guard let remainingPercent = window.remainingPercent else {
-            return "\(window.name): Unavailable"
+            return "\(name): Unavailable"
         }
-        guard let resetsAt = window.resetsAt else {
-            return "\(window.name): \(remainingPercent)% remaining"
+        let units = window.kind.countdownUnits
+        guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) else {
+            return "\(name): \(remainingPercent)% left"
         }
-        let reset = formatter.string(resetsAt)
-        return "\(window.name): \(remainingPercent)% remaining · resets \(reset)"
+        return "\(name): \(remainingPercent)% left · resets in \(countdown)"
     }
 
     private static func statusLine(for status: ProviderStatus) -> String? {
@@ -225,8 +235,9 @@ final class UsageMenu: NSObject {
             let name = status.provider.rawValue
             for window in status.windows ?? [] {
                 guard let remainingPercent = window.remainingPercent else { continue }
-                var part = "\(name) \(remainingPercent) percent remaining in the \(window.name) window"
-                if let countdown = formatter.countdownString(resetsAt: window.resetsAt, now: now) {
+                var part = "\(name) \(remainingPercent) percent remaining in the \(window.kind.name) window"
+                let units = window.kind.countdownUnits
+                if let countdown = formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) {
                     part += ", resets in \(countdown)"
                 }
                 parts.append(part)

@@ -1,6 +1,6 @@
 # Menu-bar title
 
-The status item shows the remaining percentage of each provider's 5-hour window with a compact countdown to its reset. With only Codex it reads like `62% (31m)`. When Claude or OpenCode Go is also signed in, each segment is named, such as `Codex 62% (31m) · Claude 55% (2h 11m) · Go 100%`. While loading it reads `Codex …`, on failure `Codex unavailable`, and it appends `· stale` when older data is shown next to a failure.
+The status item shows the remaining percentage of each provider's 5-hour window with a compact countdown to its reset. With only Codex it reads like `62% (31m)`. When Claude or OpenCode is also signed in, each segment is named, such as `Codex 62% (31m) · Claude 55% (2h 11m) · OpenCode 100%`. While loading it reads `Codex …`, on failure `Codex unavailable`, and it appends `· stale` when older data is shown next to a failure.
 
 ## Sub-features
 
