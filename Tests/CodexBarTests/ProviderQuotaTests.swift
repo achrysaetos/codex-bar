@@ -89,3 +89,17 @@ import Testing
     #expect(order(["gemini", "opencode"]) == [.openCodeGo, .codex, .claude])
     #expect(order([]) == [.codex, .claude, .openCodeGo])
 }
+
+@Test func quotaResultsUpdateAProviderStatus() {
+    let windows = [QuotaWindow(kind: .fiveHour, remainingPercent: 40, resetsAt: nil)]
+    let loaded = ProviderStatus(provider: .claude, windows: windows)
+
+    #expect(ProviderStatus.applying(.rateLimited("slow down"), to: loaded, for: .claude) == loaded)
+    #expect(ProviderStatus.applying(.rateLimited("slow down"), to: nil, for: .claude)
+        == ProviderStatus(provider: .claude, failureMessage: "slow down"))
+    #expect(ProviderStatus.applying(.failure("down"), to: loaded, for: .claude)
+        == ProviderStatus(provider: .claude, windows: windows, failureMessage: "down"))
+    #expect(ProviderStatus.applying(.windows([]), to: ProviderStatus(provider: .claude, failureMessage: "down"), for: .claude)
+        == ProviderStatus(provider: .claude, windows: []))
+    #expect(ProviderStatus.applying(.notConfigured, to: loaded, for: .claude) == nil)
+}

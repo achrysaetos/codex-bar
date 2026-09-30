@@ -88,6 +88,24 @@ struct ProviderStatus: Equatable, Sendable {
 
     var isStale: Bool { failureMessage != nil && windows != nil }
 
+    /// Returns nil when the provider has no saved login. A rate limit keeps earlier windows without an error,
+    /// because the caller backs off and the numbers are only minutes old.
+    static func applying(_ result: QuotaFetchResult, to status: ProviderStatus?, for provider: Provider) -> ProviderStatus? {
+        switch result {
+        case .notConfigured:
+            return nil
+        case let .windows(windows):
+            return ProviderStatus(provider: provider, windows: windows)
+        case let .rateLimited(message) where status?.windows == nil,
+             let .failure(message):
+            var status = status ?? ProviderStatus(provider: provider)
+            status.failureMessage = message
+            return status
+        case .rateLimited:
+            return status
+        }
+    }
+
     func current(at now: Date) -> ProviderStatus {
         var status = self
         status.windows = windows?.map { $0.current(at: now) }
@@ -108,6 +126,7 @@ func sortedProviders(_ statuses: [ProviderStatus], by order: [String]) -> [Provi
 enum QuotaFetchResult: Equatable, Sendable {
     case notConfigured
     case windows([QuotaWindow])
+    case rateLimited(String)
     case failure(String)
 }
 
@@ -296,7 +315,7 @@ private func fetchQuota(
     case 401, 403:
         return .failure("\(name) rejected the saved login. Sign in again.")
     case 429:
-        return .failure("\(name) is rate-limiting usage checks. Retrying later.")
+        return .rateLimited("\(name) is rate-limiting usage checks. Retrying in 5 minutes.")
     case let status:
         return .failure("\(name) usage check failed (HTTP \(status.map(String.init) ?? "unknown")).")
     }

@@ -30,12 +30,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var reconnectAttempt = 0
     private var providerStatuses: [Provider: ProviderStatus] = [:]
     private var refreshingProviders: Set<Provider> = []
+    private var rateLimitedUntil: [Provider: Date] = [:]
 
     private var initializationTimeoutTimer: Timer?
     private var readTimeoutTimer: Timer?
     private var reconnectTimer: Timer?
     private var notificationRefreshTimer: Timer?
-    private var pollTimer: Timer?
+    private var quotaPollTimer: Timer?
+    private var tokenPollTimer: Timer?
     private var countdownTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -47,7 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startConnection()
         requestLocalTokenUsage()
         requestProviderQuotas()
-        pollTimer = scheduleTimer(300, #selector(pollUsage), repeats: true)
+        // Quota checks are single small requests; ccusage re-reads local logs, so tokens poll less often.
+        quotaPollTimer = scheduleTimer(60, #selector(pollQuotas), repeats: true)
+        tokenPollTimer = scheduleTimer(300, #selector(pollTokenUsage), repeats: true)
         countdownTimer = scheduleTimer(60, #selector(updateCountdown), repeats: true)
     }
 
@@ -236,7 +240,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func requestProviderQuotas() {
-        for (provider, fetch) in Self.quotaReaders where !refreshingProviders.contains(provider) {
+        let now = Date()
+        for (provider, fetch) in Self.quotaReaders
+        where !refreshingProviders.contains(provider) && rateLimitedUntil[provider].map({ $0 <= now }) ?? true {
             refreshingProviders.insert(provider)
             Task { [weak self] in
                 let result = await fetch()
@@ -249,16 +255,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func receive(_ result: QuotaFetchResult, for provider: Provider) {
         refreshingProviders.remove(provider)
         switch result {
-        case .notConfigured:
-            providerStatuses[provider] = nil
-        case let .windows(windows):
-            providerStatuses[provider] = ProviderStatus(provider: provider, windows: windows)
+        case let .rateLimited(message):
+            rateLimitedUntil[provider] = Date().addingTimeInterval(300)
+            log("\(provider.rawValue) usage unavailable: \(message)")
         case let .failure(message):
             log("\(provider.rawValue) usage unavailable: \(message)")
-            var status = providerStatuses[provider] ?? ProviderStatus(provider: provider)
-            status.failureMessage = message
-            providerStatuses[provider] = status
+        case .notConfigured, .windows:
+            break
         }
+        providerStatuses[provider] = ProviderStatus.applying(result, to: providerStatuses[provider], for: provider)
         render()
     }
 
@@ -332,7 +337,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         readTimeoutTimer?.invalidate()
         reconnectTimer?.invalidate()
         notificationRefreshTimer?.invalidate()
-        pollTimer?.invalidate()
+        quotaPollTimer?.invalidate()
+        tokenPollTimer?.invalidate()
         countdownTimer?.invalidate()
     }
 
@@ -352,10 +358,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func pollUsage() {
+    @objc private func pollQuotas() {
         requestUsage()
-        requestLocalTokenUsage()
         requestProviderQuotas()
+    }
+
+    @objc private func pollTokenUsage() {
+        requestLocalTokenUsage()
     }
 
     @objc private func refreshAfterNotification() {
