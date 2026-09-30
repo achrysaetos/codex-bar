@@ -12,16 +12,16 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
     UsageMenu.statusTitle(providers: providers, formatter: ResetTimeFormatter(), now: now)
 }
 
-@Test @MainActor func statusTitleShowsFiveHourAndWeeklyWhenCodexIsTheOnlyProvider() {
+@Test @MainActor func statusTitleShowsOnlyTheFiveHourWindowWhenCodexIsTheOnlyProvider() {
     let codex = ProviderStatus(provider: .codex, windows: [
         window("5-hour", 13, resetsIn: 15_900),
         window("Weekly", 30, resetsIn: 111_600),
     ])
 
-    #expect(title([codex]) == "13/30% (4h 25m)")
+    #expect(title([codex]) == "13% (4h 25m)")
 }
 
-@Test @MainActor func statusTitleShowsEachProvidersFiveHourAndWeeklyByName() {
+@Test @MainActor func statusTitleShowsEachProvidersFiveHourWindowByName() {
     let codex = ProviderStatus(provider: .codex, windows: [
         window("5-hour", 62, resetsIn: 1_620),
         window("Weekly", 86, resetsIn: 511_200),
@@ -36,7 +36,7 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
         window("Monthly", 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Codex 62/86% (27m) · Claude 80/20% (2h) · Go 100/88%")
+    #expect(title([codex, claude, openCodeGo]) == "Codex 62% (27m) · Claude 80% (2h) · Go 100%")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -136,7 +136,7 @@ private func window(_ name: String, _ remaining: Int?, resetsIn seconds: TimeInt
     )
     let codex = ProviderStatus(provider: .codex, windows: [window("5-hour", 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "Codex 62% (27m) · Claude 100/50% · stale")
+    #expect(title([codex, claude]) == "Codex 62% (27m) · Claude 100% · stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {

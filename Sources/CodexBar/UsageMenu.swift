@@ -83,27 +83,20 @@ final class UsageMenu: NSObject {
         formatter: ResetTimeFormatter,
         now: Date
     ) -> String {
-        // Every reader lists the 5-hour window first and the weekly window second.
-        func segment(_ windows: [QuotaWindow]) -> String? {
-            guard let fiveHour = windows.first, let fiveHourRemaining = fiveHour.remainingPercent else {
-                return nil
+        func segment(_ window: QuotaWindow) -> String? {
+            guard let remainingPercent = window.remainingPercent else { return nil }
+            guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, now: now) else {
+                return "\(remainingPercent)%"
             }
-            var text = "\(fiveHourRemaining)"
-            if let weeklyRemaining = windows.dropFirst().first?.remainingPercent {
-                text += "/\(weeklyRemaining)"
-            }
-            text += "%"
-            if let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, now: now) {
-                text += " (\(countdown))"
-            }
-            return text
+            return "\(remainingPercent)% (\(countdown))"
         }
 
         let providers = providers.map { $0.current(at: now) }
         let showsNames = providers.count > 1
         let segments = providers.compactMap { status -> String? in
-            if let quota = status.windows.flatMap(segment) {
-                return showsNames ? "\(status.provider.shortName) \(quota)" : quota
+            // Every reader lists the 5-hour window first.
+            if let fiveHour = status.windows?.first.flatMap(segment) {
+                return showsNames ? "\(status.provider.shortName) \(fiveHour)" : fiveHour
             }
             return showsNames && status.windows == nil && status.failureMessage != nil
                 ? "\(status.provider.shortName) unavailable"
