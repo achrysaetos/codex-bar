@@ -13,16 +13,16 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     UsageMenu.statusTitle(providers: providers, formatter: ResetTimeFormatter(), now: now)
 }
 
-@Test @MainActor func statusTitleShowsOnlyTheFiveHourWindowWhenCodexIsTheOnlyProvider() {
+@Test @MainActor func statusTitleShowsEveryWindowWhenCodexIsTheOnlyProvider() {
     let codex = ProviderStatus(provider: .codex, windows: [
         window(.fiveHour, 13, resetsIn: 15_900),
         window(.weekly, 30, resetsIn: 111_600),
     ])
 
-    #expect(title([codex]) == "13% (4h 25m)")
+    #expect(title([codex]) == "13/30% (4h 25m)")
 }
 
-@Test @MainActor func statusTitleShowsEachProvidersFiveHourWindowByName() {
+@Test @MainActor func statusTitleShowsEachProvidersWindowsByName() {
     let codex = ProviderStatus(provider: .codex, windows: [
         window(.fiveHour, 62, resetsIn: 1_620),
         window(.weekly, 86, resetsIn: 511_200),
@@ -37,7 +37,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Cdx 62% (27m) · Cld 80% (2h) · Opc 100% (5h)")
+    #expect(title([codex, claude, openCodeGo]) == "Cdx 62/86% (27m) · Cld 80/20% (2h) · Opc 100/88/75% (5h)")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -137,7 +137,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "Cdx 62% (27m) · Cld 100% (5h) · stale")
+    #expect(title([codex, claude]) == "Cdx 62% (27m) · Cld 100/50% (5h) · stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {

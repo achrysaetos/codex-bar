@@ -22,7 +22,7 @@ Preconditions:
 - Live launch with `$C launch`.
 
 - **Sections.** Run `$C wait '^item: (Claude|OpenCode)[[:space:]]+5-hour' 30`, then `$C state providers`. Each signed-in provider's first row starts with its name, and its window rows match `(5-hour|Weekly|Monthly)[[:space:]]+[0-9]+% left`.
-- **Title.** In the same state, `title:` matches `^title: Cdx [0-9]+%.* · (Cld|Opc) [0-9]+%`.
+- **Title.** In the same state, `title:` matches `^title: .*Cdx [0-9/]+%.*(Cld|Opc) [0-9/]+%`.
 - **Failure line.** Read `stderr.log` in the run directory. Every failure is logged as `Codex Bar: <Provider> usage unavailable: <message>`, and the same message is the last line of that provider's section.
 - **Proof.** Run `$C shot providers`.
 

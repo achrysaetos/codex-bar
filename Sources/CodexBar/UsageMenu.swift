@@ -90,21 +90,24 @@ final class UsageMenu: NSObject {
         formatter: ResetTimeFormatter,
         now: Date
     ) -> String {
-        func segment(_ window: QuotaWindow) -> String? {
-            guard let remainingPercent = window.remainingPercent else { return nil }
-            let units = window.kind.countdownUnits
-            guard let countdown = formatter.countdownString(resetsAt: window.resetsAt, units: units, now: now) else {
-                return "\(remainingPercent)%"
+        // Every reader lists the 5-hour window first, so its reset is the countdown shown.
+        func segment(_ windows: [QuotaWindow]) -> String? {
+            guard let fiveHour = windows.first, windows.contains(where: { $0.remainingPercent != nil }) else {
+                return nil
             }
-            return "\(remainingPercent)% (\(countdown))"
+            let percentages = windows.map { $0.remainingPercent.map(String.init) ?? "—" }.joined(separator: "/")
+            let units = fiveHour.kind.countdownUnits
+            guard let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now) else {
+                return "\(percentages)%"
+            }
+            return "\(percentages)% (\(countdown))"
         }
 
         let providers = providers.map { $0.current(at: now) }
         let showsNames = providers.count > 1
         let segments = providers.compactMap { status -> String? in
-            // Every reader lists the 5-hour window first.
-            if let fiveHour = status.windows?.first.flatMap(segment) {
-                return showsNames ? "\(status.provider.shortName) \(fiveHour)" : fiveHour
+            if let quota = status.windows.flatMap(segment) {
+                return showsNames ? "\(status.provider.shortName) \(quota)" : quota
             }
             return showsNames && status.windows == nil && status.failureMessage != nil
                 ? "\(status.provider.shortName) unavailable"
