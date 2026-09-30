@@ -44,20 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startConnection()
         requestLocalTokenUsage()
         requestProviderQuotas()
-        pollTimer = Timer.scheduledTimer(
-            timeInterval: 300,
-            target: self,
-            selector: #selector(pollUsage),
-            userInfo: nil,
-            repeats: true
-        )
-        countdownTimer = Timer.scheduledTimer(
-            timeInterval: 60,
-            target: self,
-            selector: #selector(updateCountdown),
-            userInfo: nil,
-            repeats: true
-        )
+        pollTimer = scheduleTimer(300, #selector(pollUsage), repeats: true)
+        countdownTimer = scheduleTimer(60, #selector(updateCountdown), repeats: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -90,13 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch event {
         case .started:
             connection?.sendInitialize(id: Self.initializeRequestId)
-            initializationTimeoutTimer = Timer.scheduledTimer(
-                timeInterval: 10,
-                target: self,
-                selector: #selector(initializationTimedOut),
-                userInfo: nil,
-                repeats: false
-            )
+            initializationTimeoutTimer = scheduleTimer(10, #selector(initializationTimedOut))
 
         case let .message(message):
             receive(message)
@@ -206,13 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         connection?.readTokenUsage(id: tokenUsageRequestId)
 
         readTimeoutTimer?.invalidate()
-        readTimeoutTimer = Timer.scheduledTimer(
-            timeInterval: 20,
-            target: self,
-            selector: #selector(usageReadTimedOut),
-            userInfo: nil,
-            repeats: false
-        )
+        readTimeoutTimer = scheduleTimer(20, #selector(usageReadTimedOut))
     }
 
     private func finishRefreshIfComplete() {
@@ -229,13 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func scheduleNotificationRefresh() {
         notificationRefreshTimer?.invalidate()
-        notificationRefreshTimer = Timer.scheduledTimer(
-            timeInterval: 1,
-            target: self,
-            selector: #selector(refreshAfterNotification),
-            userInfo: nil,
-            repeats: false
-        )
+        notificationRefreshTimer = scheduleTimer(1, #selector(refreshAfterNotification))
     }
 
     private func requestLocalTokenUsage() {
@@ -300,13 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         failureMessage = "\(message) Reconnecting in \(Int(delay)) seconds."
         render()
 
-        reconnectTimer = Timer.scheduledTimer(
-            timeInterval: delay,
-            target: self,
-            selector: #selector(reconnect),
-            userInfo: nil,
-            repeats: false
-        )
+        reconnectTimer = scheduleTimer(delay, #selector(reconnect))
     }
 
     private func stopConnection() {
@@ -317,6 +281,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pendingTokenUsageRequestId = nil
         isInitialized = false
         connection?.stop()
+    }
+
+    // `.common` includes the event-tracking mode, so timers keep firing while the menu is open.
+    private func scheduleTimer(_ interval: TimeInterval, _ selector: Selector, repeats: Bool = false) -> Timer {
+        let timer = Timer(timeInterval: interval, target: self, selector: selector, userInfo: nil, repeats: repeats)
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
     }
 
     private func render() {
