@@ -44,7 +44,7 @@ $C quit                            # press "Quit Codex Bar", require exit within
 `state` prints one line per field:
 
 ```text
-title: Cdx 62%·86% (31m) | Cld 55%·62% (2h 11m) | Opc 100%·100%·75% (5h)
+title: Cdx 62·86% (31m) | Cld 55·62% (2h 11m) | Opc 100·100·75% (5h)
 description: Codex usage, 62 percent remaining in the five-hour window, ...
 item: Codex	5-hour	62% left	31m
 item: Refresh Now (updated at 7:02 PM) [enabled]

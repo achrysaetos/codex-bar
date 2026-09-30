@@ -95,7 +95,7 @@ final class UsageMenu: NSObject {
             guard let fiveHour = windows.first, windows.contains(where: { $0.remainingPercent != nil }) else {
                 return nil
             }
-            let percentages = windows.map { $0.remainingPercent.map { "\($0)%" } ?? "—" }.joined(separator: "·")
+            let percentages = windows.map { $0.remainingPercent.map(String.init) ?? "—" }.joined(separator: "·") + "%"
             let units = fiveHour.kind.countdownUnits
             guard let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now) else {
                 return percentages
