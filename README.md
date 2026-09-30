@@ -57,7 +57,7 @@ Codex     5-hour    13% left    4h 25m
 Refresh Now (updated at 9:41 AM)
 ```
 
-The token values cover today, the rolling last 7 days, and the rolling last 30 days. They come from the local usage logs read by pinned `ccusage@20.0.20`: `ccusage codex` for Codex, `ccusage claude` for Claude, and `ccusage opencode` for OpenCode Go. The OpenCode count covers every OpenCode model on this Mac, not only Go. For Codex, the official account buckets are used as a fallback. Local usage is read on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
+The token values cover today, the rolling last 7 days, and the rolling last 30 days. They come from the local usage logs read by pinned `ccusage@20.0.20`: `ccusage codex` for Codex, `ccusage claude` for Claude, and `ccusage opencode` for OpenCode Go. The OpenCode count covers every OpenCode model on this Mac, not only Go. For Codex, the official account buckets are used as a fallback. Local usage is read on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. A read is skipped when that tool's log files are unchanged since the last read on the same day, which avoids re-parsing weeks of Codex logs every five minutes. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
 
 ## Provider order
 

@@ -13,6 +13,24 @@ enum Provider: String, Sendable {
         }
     }
 
+    /// Where `ccusage` reads this provider's local logs, so an unchanged fingerprint can skip the run.
+    func logLocations(environment: [String: String], home: String) -> [URL] {
+        func paths(_ bases: [String], _ suffixes: [String]) -> [URL] {
+            bases.flatMap { base in suffixes.map { URL(fileURLWithPath: base).appendingPathComponent($0) } }
+        }
+        switch self {
+        case .codex:
+            return paths([environment["CODEX_HOME"] ?? "\(home)/.codex"], ["sessions", "archived_sessions"])
+        case .claude:
+            let bases = environment["CLAUDE_CONFIG_DIR"].map { $0.split(separator: ",").map(String.init) }
+                ?? ["\(home)/.claude", "\(home)/.config/claude"]
+            return paths(bases, ["projects"])
+        case .openCodeGo:
+            let base = environment["OPENCODE_DATA_DIR"] ?? "\(home)/.local/share/opencode"
+            return paths([base], ["storage", "opencode.db", "opencode.db-wal"])
+        }
+    }
+
     /// Names the provider in the `providerOrder` setting and in its `ccusage` subcommand.
     var id: String {
         switch self {

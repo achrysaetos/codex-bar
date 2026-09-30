@@ -45,6 +45,35 @@ struct TokenUsageTotals: Equatable, Sendable {
     }
 }
 
+/// File count catches deletions; the newest modification time catches appends and new files.
+struct LogFingerprint: Equatable, Sendable {
+    let fileCount: Int
+    let newestModification: Date
+
+    init(of locations: [URL]) {
+        var fileCount = 0
+        var newest = Date.distantPast
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+        func include(_ url: URL) {
+            guard
+                let values = try? url.resourceValues(forKeys: Set(keys)),
+                values.isRegularFile == true
+            else { return }
+            fileCount += 1
+            newest = max(newest, values.contentModificationDate ?? .distantPast)
+        }
+        for location in locations {
+            include(location)
+            let files = FileManager.default.enumerator(at: location, includingPropertiesForKeys: keys)
+            while let url = files?.nextObject() as? URL {
+                include(url)
+            }
+        }
+        self.fileCount = fileCount
+        self.newestModification = newest
+    }
+}
+
 struct CCUsageMeasurement: Equatable, Sendable {
     let totals: TokenUsageTotals
     let reportingDate: Date
@@ -136,6 +165,7 @@ final class CCUsageReader: @unchecked Sendable {
     }
 
     private let command: String
+    private let logLocations: [URL]
     private let executableURL: URL
     private let arguments: [String]?
     private let now: @Sendable () -> Date
@@ -146,9 +176,12 @@ final class CCUsageReader: @unchecked Sendable {
     private static let queue = DispatchQueue(label: "com.codexbar.ccusage", qos: .utility)
     private let stateLock = NSLock()
     private var isCancelled = false
+    // Only touched on `queue`.
+    private var lastRun: (fingerprint: LogFingerprint, day: DateComponents, measurement: CCUsageMeasurement)?
 
     init(
         command: String = "codex",
+        logLocations: [URL] = [],
         executableURL: URL = URL(fileURLWithPath: "/usr/bin/env"),
         arguments: [String]? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
@@ -157,6 +190,7 @@ final class CCUsageReader: @unchecked Sendable {
         shutdownGracePeriod: TimeInterval = 1
     ) {
         self.command = command
+        self.logLocations = logLocations
         self.executableURL = executableURL
         self.arguments = arguments
         self.now = now
@@ -204,6 +238,12 @@ final class CCUsageReader: @unchecked Sendable {
         guard !cancellationRequested else { return .failure(.cancelled) }
 
         let reportingDate = now()
+        let day = calendar.dateComponents([.year, .month, .day], from: reportingDate)
+        let fingerprint = logLocations.isEmpty ? nil : LogFingerprint(of: logLocations)
+        if let fingerprint, let lastRun, lastRun.fingerprint == fingerprint, lastRun.day == day {
+            return .success(lastRun.measurement)
+        }
+
         let invocationArguments = arguments ?? Self.defaultArguments(
             command: command,
             on: reportingDate,
@@ -224,14 +264,18 @@ final class CCUsageReader: @unchecked Sendable {
         case let .completed(output, status):
             guard status == 0 else { return .failure(.exitFailure(status: status)) }
             do {
-                return .success(CCUsageMeasurement(
+                let measurement = CCUsageMeasurement(
                     totals: try CCUsageReport.totals(
                         from: output,
                         on: reportingDate,
                         calendar: calendar
                     ),
                     reportingDate: reportingDate
-                ))
+                )
+                if let fingerprint {
+                    lastRun = (fingerprint, day, measurement)
+                }
+                return .success(measurement)
             } catch {
                 return .failure(.invalidOutput)
             }

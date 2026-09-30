@@ -12,7 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usageMenu: UsageMenu!
     private static let providers: [Provider] = [.codex, .claude, .openCodeGo]
     private let ccusageReaders = Dictionary(uniqueKeysWithValues: providers.map {
-        ($0, CCUsageReader(command: $0.id))
+        ($0, CCUsageReader(
+            command: $0.id,
+            logLocations: $0.logLocations(
+                environment: ProcessInfo.processInfo.environment,
+                home: NSHomeDirectory()
+            )
+        ))
     })
 
     private var connection: AppServerConnection?
