@@ -9,6 +9,7 @@ final class UsageMenu: NSObject {
     private let menu = NSMenu()
     private let refreshItem: NSMenuItem
     private let quitItem: NSMenuItem
+    private var renderedSeparatorLayout: [Bool] = []
 
     init(
         refreshAction: @escaping @MainActor () -> Void,
@@ -35,18 +36,29 @@ final class UsageMenu: NSObject {
         isRefreshing: Bool
     ) {
         let now = Date()
+        let providers = providers.map { $0.current(at: now) }
         statusItem.button?.title = Self.statusTitle(
             providers: providers,
             formatter: resetTimeFormatter,
             now: now
         )
 
-        menu.removeAllItems()
-        for status in providers {
-            for title in sectionTitles(for: status, tokenUsage: tokenUsage) {
-                menu.addItem(Self.informationalItem(title))
+        let entries: [String?] = providers.flatMap { status in
+            sectionTitles(for: status, tokenUsage: tokenUsage).map(Optional.some) + [nil]
+        }
+        let separatorLayout = entries.map { $0 == nil }
+        if separatorLayout == renderedSeparatorLayout {
+            for (item, title) in zip(menu.items, entries) {
+                if let title { item.title = title }
             }
-            menu.addItem(.separator())
+        } else {
+            menu.removeAllItems()
+            for entry in entries {
+                menu.addItem(entry.map(Self.informationalItem) ?? .separator())
+            }
+            menu.addItem(refreshItem)
+            menu.addItem(quitItem)
+            renderedSeparatorLayout = separatorLayout
         }
         refreshItem.title = Self.refreshTitle(
             tokenUsage: tokenUsage,
@@ -55,8 +67,6 @@ final class UsageMenu: NSObject {
             isRefreshing: isRefreshing
         )
         refreshItem.isEnabled = !isRefreshing
-        menu.addItem(refreshItem)
-        menu.addItem(quitItem)
 
         let accessibilityDescription = Self.spokenStatus(
             providers: providers,
@@ -81,6 +91,7 @@ final class UsageMenu: NSObject {
             return "\(remainingPercent)% (\(countdown))"
         }
 
+        let providers = providers.map { $0.current(at: now) }
         let segments: [String]
         if providers.count == 1 {
             segments = (providers[0].windows ?? []).compactMap(segment)
@@ -89,7 +100,12 @@ final class UsageMenu: NSObject {
                 let tightest = status.windows?
                     .filter { $0.remainingPercent != nil }
                     .min { $0.remainingPercent! < $1.remainingPercent! }
-                return tightest.flatMap(segment).map { "\(status.provider.shortName) \($0)" }
+                if let tightest = tightest.flatMap(segment) {
+                    return "\(status.provider.shortName) \(tightest)"
+                }
+                return status.windows == nil && status.failureMessage != nil
+                    ? "\(status.provider.shortName) unavailable"
+                    : nil
             }
         }
 

@@ -12,6 +12,12 @@ struct QuotaWindow: Equatable, Sendable {
     let name: String
     let remainingPercent: Int?
     let resetsAt: Date?
+
+    /// A window whose reset time has passed has reset, even if no newer read arrived.
+    func current(at now: Date) -> QuotaWindow {
+        guard let resetsAt, resetsAt <= now else { return self }
+        return QuotaWindow(name: name, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
+    }
 }
 
 struct ProviderStatus: Equatable, Sendable {
@@ -21,16 +27,18 @@ struct ProviderStatus: Equatable, Sendable {
     var isRefreshing = false
 
     var isStale: Bool { failureMessage != nil && windows != nil }
+
+    func current(at now: Date) -> ProviderStatus {
+        var status = self
+        status.windows = windows?.map { $0.current(at: now) }
+        return status
+    }
 }
 
 enum QuotaFetchResult: Equatable, Sendable {
     case notConfigured
     case windows([QuotaWindow])
     case failure(String)
-}
-
-enum QuotaParseError: Error {
-    case invalidResponse
 }
 
 enum ClaudeQuota {
@@ -141,7 +149,7 @@ enum OpenCodeGoQuota {
 
     static func windows(from data: Data) throws -> [QuotaWindow] {
         struct Limit: Decodable {
-            let percent: Double
+            let percent: Double?
             let resetsAt: String?
         }
         struct Usage: Decodable {
@@ -158,9 +166,9 @@ enum OpenCodeGoQuota {
             limit.map {
                 QuotaWindow(
                     name: name,
-                    remainingPercent: remainingPercent(used: $0.percent),
+                    remainingPercent: $0.percent.map { remainingPercent(used: $0) },
                     // An unused rolling window reports a reset time that slides forward on every read.
-                    resetsAt: $0.percent > 0 ? $0.resetsAt.flatMap(parseISO8601) : nil
+                    resetsAt: $0.percent == 0 ? nil : $0.resetsAt.flatMap(parseISO8601)
                 )
             }
         }
@@ -209,9 +217,11 @@ private func fetchQuota(
     }
 }
 
-private func runProcess(
+/// Terminates the process after `timeout`, so an unanswered keychain prompt can't block polling forever.
+func runProcess(
     _ executableURL: URL,
-    arguments: [String]
+    arguments: [String],
+    timeout: TimeInterval = 30
 ) async -> (status: Int32, output: Data)? {
     await Task.detached {
         let process = Process()
@@ -221,6 +231,9 @@ private func runProcess(
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if process.isRunning { process.terminate() }
+        }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus, data)

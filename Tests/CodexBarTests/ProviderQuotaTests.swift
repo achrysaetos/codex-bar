@@ -58,3 +58,21 @@ import Testing
 
     #expect(await OpenCodeGoQuota.fetch(environment: ["XDG_DATA_HOME": directory.path]) == .notConfigured)
 }
+
+@Test func openCodeGoWindowWithoutPercentIsUnavailableNotFatal() throws {
+    let json = #"{"usage":{"rolling":{"status":"limited","resetsAt":"2026-09-30T04:58:37.582Z"},"weekly":{"status":"ok","percent":10}}}"#
+
+    let windows = try OpenCodeGoQuota.windows(from: Data(json.utf8))
+
+    #expect(windows.map(\.remainingPercent) == [nil, 90])
+}
+
+@Test func processRunnerGivesUpAfterItsDeadline() async {
+    let clock = ContinuousClock()
+    let startedAt = clock.now
+
+    let result = await runProcess(URL(fileURLWithPath: "/bin/sleep"), arguments: ["5"], timeout: 0.2)
+
+    #expect(result?.status != 0)
+    #expect(startedAt.duration(to: clock.now) < .seconds(2))
+}
