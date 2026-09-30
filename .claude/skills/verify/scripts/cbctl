@@ -1,0 +1,253 @@
+#!/bin/bash
+# Drives a verification instance of Codex Bar through the macOS Accessibility API.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
+BIN="$REPO/.build/release/CodexBar"
+VERIFY_DIR="$REPO/.verify"
+CURRENT="$VERIFY_DIR/current"
+
+die() { echo "cbctl: $*" >&2; exit 1; }
+
+run_dir() {
+    [ -L "$CURRENT" ] || die "no active run; start one with: cbctl launch"
+    readlink "$CURRENT"
+}
+
+current_pid() { cat "$(run_dir)/pid"; }
+
+pid_alive() { kill -0 "$1" 2>/dev/null; }
+
+require_alive() {
+    local pid
+    pid="$(current_pid)"
+    pid_alive "$pid" || die "verification instance $pid is not running (see $(run_dir)/stderr.log)"
+    echo "$pid"
+}
+
+ax_state() {
+    local attempt
+    for attempt in 1 2 3; do
+        osascript - "$1" <<'APPLESCRIPT' 2>/dev/null && return
+on run argv
+    set targetPid to (item 1 of argv) as integer
+    tell application "System Events"
+        tell menu bar item 1 of menu bar 1 of (first process whose unix id is targetPid)
+            set output to "title: " & name & linefeed
+            set output to output & "description: " & (value of attribute "AXDescription") & linefeed
+            set itemNames to name of every menu item of menu 1
+            set itemEnabled to enabled of every menu item of menu 1
+        end tell
+    end tell
+    if (count of itemNames) is not (count of itemEnabled) then error "menu changed while reading"
+    repeat with i from 1 to count of itemNames
+        set itemName to item i of itemNames
+        if itemName is not missing value then
+            set output to output & "item: " & itemName
+            if item i of itemEnabled then set output to output & " [enabled]"
+            set output to output & linefeed
+        end if
+    end repeat
+    return output
+end run
+APPLESCRIPT
+        sleep 0.2
+    done
+    return 1
+}
+
+ax_press() {
+    osascript - "$1" "$2" <<'APPLESCRIPT' >/dev/null
+on run argv
+    set targetPid to (item 1 of argv) as integer
+    set namePrefix to item 2 of argv
+    tell application "System Events"
+        tell menu bar item 1 of menu bar 1 of (first process whose unix id is targetPid)
+            perform action "AXPress" of (first menu item of menu 1 whose name starts with namePrefix)
+        end tell
+    end tell
+end run
+APPLESCRIPT
+}
+
+ax_frame() {
+    osascript - "$1" <<'APPLESCRIPT'
+on run argv
+    set targetPid to (item 1 of argv) as integer
+    tell application "System Events"
+        tell menu bar item 1 of menu bar 1 of (first process whose unix id is targetPid)
+            set {x, y} to position
+            set {w, h} to size
+        end tell
+    end tell
+    return (x as text) & "," & (y as text) & "," & (w as text) & "," & (h as text)
+end run
+APPLESCRIPT
+}
+
+next_artifact() {
+    local dir="$1" label="$2" ext="$3" n
+    n=$(( $(find "$dir" -mindepth 1 -maxdepth 1 -name "[0-9]*" | wc -l) + 1 ))
+    printf '%s/%02d-%s.%s' "$dir" "$n" "$label" "$ext"
+}
+
+cmd_launch() {
+    local mode="live"
+    [ "${1:-}" = "--no-codex" ] && mode="no-codex"
+    if [ -L "$CURRENT" ] && pid_alive "$(current_pid)"; then
+        die "run $(run_dir) is still active (pid $(current_pid)); run: cbctl stop"
+    fi
+
+    mkdir -p "$VERIFY_DIR"
+    swift build -c release --package-path "$REPO" >"$VERIFY_DIR/build.log" 2>&1 \
+        || { tail -20 "$VERIFY_DIR/build.log" >&2; die "release build failed"; }
+
+    local dir="$VERIFY_DIR/runs/$(date +%Y%m%d-%H%M%S)-$mode"
+    mkdir -p "$dir"
+    ln -sfn "$dir" "$CURRENT"
+    echo "$mode" > "$dir/mode"
+
+    if [ "$mode" = "no-codex" ]; then
+        PATH=/usr/bin:/bin nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
+    else
+        nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
+    fi
+    echo $! > "$dir/pid"
+
+    local pid deadline title
+    pid="$(cat "$dir/pid")"
+    deadline=$(( SECONDS + 20 ))
+    while [ $SECONDS -lt $deadline ]; do
+        pid_alive "$pid" || die "CodexBar exited during launch (see $dir/stderr.log)"
+        if title="$(ax_state "$pid" 2>/dev/null | sed -n 's/^title: //p')" && [ -n "$title" ]; then
+            echo "launched pid $pid ($mode); status item: $title"
+            echo "evidence: $dir"
+            return
+        fi
+        sleep 0.5
+    done
+    die "status item for pid $pid never appeared in the Accessibility tree"
+}
+
+cmd_doctor() {
+    local dir pid ok=1
+    dir="$(run_dir)"
+    pid="$(current_pid)"
+    echo "run: $dir ($(cat "$dir/mode"))"
+    if pid_alive "$pid"; then echo "ok   pid $pid is running"; else echo "FAIL pid $pid is not running"; ok=0; fi
+    if [ "$(ps -o comm= -p "$pid" 2>/dev/null)" = "$BIN" ]; then
+        echo "ok   pid $pid runs $BIN"
+    else
+        echo "FAIL pid $pid does not run $BIN"; ok=0
+    fi
+    if [ -n "$(find "$REPO/Sources" -name '*.swift' -newer "$BIN")" ]; then
+        echo "FAIL sources changed after the release build; relaunch"; ok=0
+    else
+        echo "ok   release build is newer than Sources/"
+    fi
+    if [ "$(osascript -e 'tell application "System Events" to get UI elements enabled')" = "true" ]; then
+        echo "ok   Accessibility access is enabled for this host"
+    else
+        echo "FAIL Accessibility access is disabled for this host"; ok=0
+    fi
+    if pid_alive "$pid" && ax_state "$pid" >/dev/null 2>&1; then
+        echo "ok   status item is readable"
+    else
+        echo "FAIL status item is not readable"; ok=0
+    fi
+    local others
+    others="$(pgrep -x CodexBar | grep -vx "$pid" | tr '\n' ' ' || true)"
+    [ -n "$others" ] && echo "note other CodexBar pids not started by this run: $others(leave them alone)"
+    echo "info app-server children: $(pgrep -P "$pid" | tr '\n' ' ' || true)"
+    [ $ok = 1 ] || exit 1
+}
+
+cmd_state() {
+    local pid dir path
+    pid="$(require_alive)"
+    dir="$(run_dir)"
+    path="$(next_artifact "$dir" "state-${1:-snapshot}" txt)"
+    ax_state "$pid" | tee "$path"
+}
+
+cmd_wait() {
+    local pattern="${1:?usage: cbctl wait <extended-regex> [seconds]}" timeout="${2:-30}" pid deadline
+    pid="$(require_alive)"
+    deadline=$(( SECONDS + timeout ))
+    while [ $SECONDS -lt $deadline ]; do
+        if ax_state "$pid" 2>/dev/null | grep -Eq -- "$pattern"; then
+            ax_state "$pid" | grep -E -- "$pattern"
+            return
+        fi
+        sleep 0.5
+    done
+    ax_state "$pid" >&2 || true
+    die "timed out after ${timeout}s waiting for /$pattern/"
+}
+
+cmd_press() {
+    local prefix="${1:?usage: cbctl press <menu item name prefix>}" pid
+    pid="$(require_alive)"
+    ax_press "$pid" "$prefix"
+    echo "$(date +%H:%M:%S) pressed \"$prefix\"" | tee -a "$(run_dir)/actions.log"
+}
+
+cmd_shot() {
+    local pid path
+    pid="$(require_alive)"
+    path="$(next_artifact "$(run_dir)" "shot-${1:-status-item}" png)"
+    screencapture -x -R "$(ax_frame "$pid")" "$path"
+    echo "$path"
+}
+
+cmd_quit() {
+    local pid children deadline
+    pid="$(require_alive)"
+    children="$(pgrep -P "$pid" | tr '\n' ' ' || true)"
+    cmd_press "Quit Codex Bar"
+    deadline=$(( SECONDS + 5 ))
+    while pid_alive "$pid" && [ $SECONDS -lt $deadline ]; do sleep 0.2; done
+    pid_alive "$pid" && die "pid $pid still running 5s after Quit"
+    echo "pid $pid exited after Quit"
+    report_children "$children"
+}
+
+report_children() {
+    local child
+    for child in $1; do
+        if pid_alive "$child"; then echo "LEAK child $child still running"; else echo "ok   child $child exited"; fi
+    done
+}
+
+cmd_stop() {
+    [ -L "$CURRENT" ] || { echo "no active run"; return; }
+    local dir pid children deadline
+    dir="$(run_dir)"
+    pid="$(current_pid)"
+    if pid_alive "$pid"; then
+        children="$(pgrep -P "$pid" | tr '\n' ' ' || true)"
+        kill -TERM "$pid"
+        deadline=$(( SECONDS + 3 ))
+        while pid_alive "$pid" && [ $SECONDS -lt $deadline ]; do sleep 0.2; done
+        pid_alive "$pid" && kill -KILL "$pid"
+        echo "stopped pid $pid"
+        sleep 0.5
+        report_children "${children:-}"
+    else
+        echo "pid $pid already exited"
+    fi
+    rm "$CURRENT"
+    echo "evidence kept at $dir"
+}
+
+case "${1:-}" in
+    launch) shift; cmd_launch "$@" ;;
+    doctor) cmd_doctor ;;
+    state) shift; cmd_state "$@" ;;
+    wait) shift; cmd_wait "$@" ;;
+    press) shift; cmd_press "$@" ;;
+    shot) shift; cmd_shot "$@" ;;
+    quit) cmd_quit ;;
+    stop) cmd_stop ;;
+    *) echo "usage: cbctl launch [--no-codex] | doctor | state [label] | wait <regex> [seconds] | press <prefix> | shot [label] | quit | stop" >&2; exit 2 ;;
+esac
