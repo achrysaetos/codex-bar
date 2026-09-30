@@ -60,7 +60,8 @@ struct RateLimitSnapshot: Codable, Equatable, Sendable {
                 QuotaWindow(
                     kind: $0.kind(fallback: fallback),
                     remainingPercent: $0.remainingPercent,
-                    resetsAt: $0.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                    resetsAt: $0.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) },
+                    hasStarted: $0.usedPercent != 0
                 )
             }
         }

@@ -225,3 +225,14 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(title([codex, claude(updatedSecondsAgo: 14 * 60)]) == "Cdx 62% (27m) | Cld 80% (2h)")
     #expect(title([codex, claude(updatedSecondsAgo: 16 * 60)]) == "Cdx 62% (27m) | Cld 80% (2h) | stale")
 }
+
+@Test func anUnstartedFiveHourWindowHoldsAtFiveHoursBetweenReads() {
+    let slidingReset = now.addingTimeInterval(5 * 3_600 - 90)
+
+    #expect(QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: slidingReset, hasStarted: false)
+        .current(at: now).resetsAt == now.addingTimeInterval(5 * 3_600))
+    #expect(QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: slidingReset, hasStarted: true)
+        .current(at: now).resetsAt == slidingReset)
+    #expect(QuotaWindow(kind: .weekly, remainingPercent: 100, resetsAt: slidingReset, hasStarted: false)
+        .current(at: now).resetsAt == slidingReset)
+}

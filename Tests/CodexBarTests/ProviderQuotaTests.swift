@@ -39,7 +39,7 @@ import Testing
     let windows = try OpenCodeGoQuota.windows(from: Data(json.utf8))
 
     #expect(windows == [
-        QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: Date(timeIntervalSince1970: 1_790_744_317.582)),
+        QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: Date(timeIntervalSince1970: 1_790_744_317.582), hasStarted: false),
         QuotaWindow(kind: .weekly, remainingPercent: 88, resetsAt: Date(timeIntervalSince1970: 1_791_158_400)),
         QuotaWindow(kind: .monthly, remainingPercent: 75, resetsAt: Date(timeIntervalSince1970: 1_791_010_227)),
     ])
@@ -159,4 +159,15 @@ private final class ResponseQueue: @unchecked Sendable {
     func next() -> QuotaFetchResult {
         lock.withLock { responses.removeFirst() }
     }
+}
+
+@Test func windowsStartOnlyOnceTheProviderReportsAnyUsage() throws {
+    let claude = try ClaudeQuota.windows(from: Data(#"{"five_hour":{"utilization":0,"resets_at":null},"seven_day":{"utilization":0.4,"resets_at":null}}"#.utf8))
+    let openCode = try OpenCodeGoQuota.windows(from: Data(#"{"usage":{"rolling":{"percent":0},"weekly":{"percent":0.4}}}"#.utf8))
+    let codex = RateLimitSnapshot(primary: RateLimitWindow(usedPercent: 0), secondary: RateLimitWindow(usedPercent: 1)).quotaWindows
+
+    #expect(claude.map(\.hasStarted) == [false, true])
+    #expect(claude.map(\.remainingPercent) == [100, 100])
+    #expect(openCode.map(\.hasStarted) == [false, true])
+    #expect(codex.map(\.hasStarted) == [false, true])
 }

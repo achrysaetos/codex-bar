@@ -71,9 +71,21 @@ struct QuotaWindow: Equatable, Sendable {
     let kind: Kind
     let remainingPercent: Int?
     let resetsAt: Date?
+    /// False only when the provider reports exactly zero usage, never from a percentage that rounds to 100.
+    var hasStarted = true
 
     /// A window whose reset time has passed has reset. Its next reset time comes from the next read.
+    /// An unstarted 5-hour window holds at five hours: providers report it as sliding "five hours from now",
+    /// which would otherwise tick down between reads and jump back on the next one.
     func current(at now: Date) -> QuotaWindow {
+        if kind == .fiveHour, !hasStarted {
+            return QuotaWindow(
+                kind: kind,
+                remainingPercent: remainingPercent,
+                resetsAt: now.addingTimeInterval(5 * 60 * 60),
+                hasStarted: false
+            )
+        }
         guard let resetsAt, resetsAt <= now else { return self }
         return QuotaWindow(kind: kind, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
     }
@@ -229,7 +241,8 @@ enum ClaudeQuota {
                 QuotaWindow(
                     kind: kind,
                     remainingPercent: $0.utilization.map { remainingPercent(used: $0) },
-                    resetsAt: $0.resets_at.flatMap(parseISO8601)
+                    resetsAt: $0.resets_at.flatMap(parseISO8601),
+                    hasStarted: $0.utilization != 0
                 )
             }
         }
@@ -306,7 +319,8 @@ enum OpenCodeGoQuota {
                 QuotaWindow(
                     kind: kind,
                     remainingPercent: $0.percent.map { remainingPercent(used: $0) },
-                    resetsAt: $0.resetsAt.flatMap(parseISO8601)
+                    resetsAt: $0.resetsAt.flatMap(parseISO8601),
+                    hasStarted: $0.percent != 0
                 )
             }
         }
