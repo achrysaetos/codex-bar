@@ -20,7 +20,7 @@ When Codex can't be reached, the menu explains why and when it will retry, and t
 
 Preconditions:
 
-- `$C launch --no-codex` has run and `$C wait '^title: Codex \(unavailable\)' 10` matched.
+- `$C launch --no-codex` has printed `status item: Codex unavailable`.
 
 - **Message.** Run `$C wait 'Install it or add codex to PATH\. Reconnecting in [0-9]+ seconds\.$' 15`. The status row and the `description:` line both match.
 - **Backoff.** Take states about 1 s, 3 s, 10 s, and 22 s after launch with `$C state backoff-<n>`. The `Reconnecting in` delay reads 2, 5, 15, then 30 seconds.

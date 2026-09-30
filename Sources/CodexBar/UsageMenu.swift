@@ -83,23 +83,30 @@ final class UsageMenu: NSObject {
         formatter: ResetTimeFormatter,
         now: Date
     ) -> String {
-        // Every reader lists the 5-hour window first, so its reset is the countdown shown.
+        // Every reader lists the 5-hour window first and the weekly window second.
         func segment(_ windows: [QuotaWindow]) -> String? {
-            guard windows.contains(where: { $0.remainingPercent != nil }) else { return nil }
-            var parts = windows.map { $0.remainingPercent.map { "\($0)%" } ?? "—" }
-            if let countdown = formatter.countdownString(resetsAt: windows.first?.resetsAt, now: now) {
-                parts.append(countdown)
+            guard let fiveHour = windows.first, let fiveHourRemaining = fiveHour.remainingPercent else {
+                return nil
             }
-            return "(\(parts.joined(separator: ", ")))"
+            var text = "\(fiveHourRemaining)"
+            if let weeklyRemaining = windows.dropFirst().first?.remainingPercent {
+                text += "/\(weeklyRemaining)"
+            }
+            text += "%"
+            if let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, now: now) {
+                text += " (\(countdown))"
+            }
+            return text
         }
 
         let providers = providers.map { $0.current(at: now) }
+        let showsNames = providers.count > 1
         let segments = providers.compactMap { status -> String? in
             if let quota = status.windows.flatMap(segment) {
-                return "\(status.provider.shortName) \(quota)"
+                return showsNames ? "\(status.provider.shortName) \(quota)" : quota
             }
-            return status.windows == nil && status.failureMessage != nil
-                ? "\(status.provider.shortName) (unavailable)"
+            return showsNames && status.windows == nil && status.failureMessage != nil
+                ? "\(status.provider.shortName) unavailable"
                 : nil
         }
 
@@ -108,6 +115,7 @@ final class UsageMenu: NSObject {
             return segments.joined(separator: " · ") + (isStale ? " · stale" : "")
         }
         let codex = providers.first { $0.provider == .codex }
+        if codex?.failureMessage != nil { return "Codex unavailable" }
         if codex?.windows != nil { return "Codex no quota" }
         return "Codex …"
     }
