@@ -102,18 +102,27 @@ struct ProviderStatus: Equatable, Sendable {
     var windows: [QuotaWindow]?
     var tokenUsage: TokenUsageSnapshot?
     var failureMessage: String?
+    /// When the windows last loaded; nil for Codex, whose app-server pushes updates and reports its own failures.
+    var updatedAt: Date?
     var isRefreshing = false
 
-    var isStale: Bool { failureMessage != nil && windows != nil }
+    func isStale(at now: Date) -> Bool {
+        (failureMessage != nil && windows != nil) || updatedAt.map { now.timeIntervalSince($0) > 15 * 60 } == true
+    }
 
     /// Returns nil when the provider has no saved login. A rate limit keeps earlier windows without an error,
     /// because the caller backs off and the numbers are only minutes old.
-    static func applying(_ result: QuotaFetchResult, to status: ProviderStatus?, for provider: Provider) -> ProviderStatus? {
+    static func applying(
+        _ result: QuotaFetchResult,
+        to status: ProviderStatus?,
+        for provider: Provider,
+        at now: Date
+    ) -> ProviderStatus? {
         switch result {
         case .notConfigured:
             return nil
         case let .windows(windows):
-            return ProviderStatus(provider: provider, windows: windows)
+            return ProviderStatus(provider: provider, windows: windows, updatedAt: now)
         case let .rateLimited(message) where status?.windows == nil,
              let .failure(message):
             var status = status ?? ProviderStatus(provider: provider)
@@ -148,27 +157,50 @@ enum QuotaFetchResult: Equatable, Sendable {
     case failure(String)
 }
 
-enum ClaudeQuota {
-    static func fetch() async -> QuotaFetchResult {
-        let credential: Data
-        switch await readKeychainCredential() {
-        case .missing:
-            return .notConfigured
-        case .unreadable:
-            return .failure("Codex Bar could not read the Claude Code login from the keychain.")
-        case let .found(data):
-            credential = data
-        }
-        let token: String
-        switch self.credential(from: credential, now: Date()) {
-        case let .token(value):
-            token = value
-        case .expired:
-            return .failure("The saved Claude Code login expired. Run claude in a terminal to refresh it.")
-        case .unrecognized:
-            return .failure("Codex Bar did not recognize the saved Claude Code login.")
-        }
+/// Keeps the Claude Code login in memory, so the keychain is read only when the login expires or a request fails.
+actor ClaudeQuotaReader {
+    private let readKeychain: @Sendable () async -> ClaudeQuota.KeychainRead
+    private let requestUsage: @Sendable (String) async -> QuotaFetchResult
+    private var login: (token: String, expiresAt: Date?)?
 
+    init(
+        readKeychain: @escaping @Sendable () async -> ClaudeQuota.KeychainRead = { await ClaudeQuota.readKeychain() },
+        requestUsage: @escaping @Sendable (String) async -> QuotaFetchResult = { await ClaudeQuota.requestUsage(token: $0) }
+    ) {
+        self.readKeychain = readKeychain
+        self.requestUsage = requestUsage
+    }
+
+    func fetch(now: Date = Date()) async -> QuotaFetchResult {
+        if login == nil || login?.expiresAt.map({ $0 <= now }) == true {
+            login = nil
+            switch await readKeychain() {
+            case .missing:
+                return .notConfigured
+            case .unreadable:
+                return .failure("Codex Bar could not read the Claude Code login from the keychain.")
+            case let .found(data):
+                switch ClaudeQuota.credential(from: data, now: now) {
+                case let .token(token, expiresAt):
+                    login = (token, expiresAt)
+                case .expired:
+                    return .failure("The saved Claude Code login expired. Run claude in a terminal to refresh it.")
+                case .unrecognized:
+                    return .failure("Codex Bar did not recognize the saved Claude Code login.")
+                }
+            }
+        }
+        guard let token = login?.token else { return .notConfigured }
+        let result = await requestUsage(token)
+        if case .failure = result {
+            login = nil
+        }
+        return result
+    }
+}
+
+enum ClaudeQuota {
+    static func requestUsage(token: String) async -> QuotaFetchResult {
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
@@ -176,7 +208,7 @@ enum ClaudeQuota {
     }
 
     enum Credential: Equatable {
-        case token(String)
+        case token(String, expiresAt: Date?)
         case expired
         case unrecognized
     }
@@ -192,10 +224,11 @@ enum ClaudeQuota {
         guard let oauth = try? JSONDecoder().decode(Stored.self, from: data).claudeAiOauth else {
             return .unrecognized
         }
-        if let expiresAt = oauth.expiresAt, Date(timeIntervalSince1970: expiresAt / 1000) <= now {
+        let expiresAt = oauth.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        if let expiresAt, expiresAt <= now {
             return .expired
         }
-        return .token(oauth.accessToken)
+        return .token(oauth.accessToken, expiresAt: expiresAt)
     }
 
     static func windows(from data: Data) throws -> [QuotaWindow] {
@@ -220,13 +253,14 @@ enum ClaudeQuota {
         }
     }
 
-    private enum KeychainRead {
+    enum KeychainRead: Sendable {
         case missing
         case unreadable
         case found(Data)
     }
 
-    private static func readKeychainCredential() async -> KeychainRead {
+    static func readKeychain() async -> KeychainRead {
+        log("reading the Claude Code login from the keychain")
         let result = await runProcess(
             URL(fileURLWithPath: "/usr/bin/security"),
             arguments: ["find-generic-password", "-s", "Claude Code-credentials", "-w"]

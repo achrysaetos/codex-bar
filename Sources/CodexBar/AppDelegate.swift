@@ -4,8 +4,9 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let initializeRequestId = 0
     private static let reconnectDelays: [TimeInterval] = [2, 5, 15, 30, 60]
+    private static let claudeReader = ClaudeQuotaReader()
     private static let quotaReaders: [(Provider, @Sendable () async -> QuotaFetchResult)] = [
-        (.claude, { await ClaudeQuota.fetch() }),
+        (.claude, { await claudeReader.fetch() }),
         (.openCodeGo, { await OpenCodeGoQuota.fetch() }),
     ]
 
@@ -269,7 +270,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .notConfigured, .windows:
             break
         }
-        providerStatuses[provider] = ProviderStatus.applying(result, to: providerStatuses[provider], for: provider)
+        providerStatuses[provider] = ProviderStatus.applying(
+            result,
+            to: providerStatuses[provider],
+            for: provider,
+            at: Date()
+        )
         render()
     }
 
@@ -348,10 +354,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         countdownTimer?.invalidate()
     }
 
-    private func log(_ details: String) {
-        FileHandle.standardError.write(Data("Codex Bar: \(details)\n".utf8))
-    }
-
     private func refreshNow() {
         reconnectTimer?.invalidate()
         reconnectTimer = nil
@@ -392,4 +394,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         readTimeoutTimer = nil
         failAndReconnect("The Codex usage request timed out.")
     }
+}
+
+func log(_ details: String) {
+    FileHandle.standardError.write(Data("Codex Bar: \(details)\n".utf8))
 }

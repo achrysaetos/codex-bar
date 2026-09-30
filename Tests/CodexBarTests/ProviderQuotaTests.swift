@@ -26,7 +26,8 @@ import Testing
     let now = Date(timeIntervalSince1970: 1_790_000_000)
     let credential = Data(#"{"claudeAiOauth":{"accessToken":"token","refreshToken":"r","expiresAt":1790000060000,"scopes":["user:inference"]}}"#.utf8)
 
-    #expect(ClaudeQuota.credential(from: credential, now: now) == .token("token"))
+    #expect(ClaudeQuota.credential(from: credential, now: now)
+        == .token("token", expiresAt: Date(timeIntervalSince1970: 1_790_000_060)))
     #expect(ClaudeQuota.credential(from: credential, now: now.addingTimeInterval(61)) == .expired)
     #expect(ClaudeQuota.credential(from: Data("not json".utf8), now: now) == .unrecognized)
     #expect(ClaudeQuota.credential(from: Data(#"{"other":{}}"#.utf8), now: now) == .unrecognized)
@@ -94,12 +95,68 @@ import Testing
     let windows = [QuotaWindow(kind: .fiveHour, remainingPercent: 40, resetsAt: nil)]
     let loaded = ProviderStatus(provider: .claude, windows: windows)
 
-    #expect(ProviderStatus.applying(.rateLimited("slow down"), to: loaded, for: .claude) == loaded)
-    #expect(ProviderStatus.applying(.rateLimited("slow down"), to: nil, for: .claude)
-        == ProviderStatus(provider: .claude, failureMessage: "slow down"))
-    #expect(ProviderStatus.applying(.failure("down"), to: loaded, for: .claude)
-        == ProviderStatus(provider: .claude, windows: windows, failureMessage: "down"))
-    #expect(ProviderStatus.applying(.windows([]), to: ProviderStatus(provider: .claude, failureMessage: "down"), for: .claude)
-        == ProviderStatus(provider: .claude, windows: []))
-    #expect(ProviderStatus.applying(.notConfigured, to: loaded, for: .claude) == nil)
+    let now = Date(timeIntervalSince1970: 1_790_000_000)
+    func apply(_ result: QuotaFetchResult, to status: ProviderStatus?) -> ProviderStatus? {
+        ProviderStatus.applying(result, to: status, for: .claude, at: now)
+    }
+
+    #expect(apply(.rateLimited("slow down"), to: loaded) == loaded)
+    #expect(apply(.rateLimited("slow down"), to: nil) == ProviderStatus(provider: .claude, failureMessage: "slow down"))
+    #expect(apply(.failure("down"), to: loaded) == ProviderStatus(provider: .claude, windows: windows, failureMessage: "down"))
+    #expect(apply(.windows([]), to: ProviderStatus(provider: .claude, failureMessage: "down"))
+        == ProviderStatus(provider: .claude, windows: [], updatedAt: now))
+    #expect(apply(.notConfigured, to: loaded) == nil)
+}
+
+@Test func claudeReaderReadsTheKeychainOnlyWhenTheLoginExpiresOrIsRejected() async {
+    let keychainReads = Counter()
+    let responses = ResponseQueue([.windows([]), .windows([]), .failure("rejected"), .windows([]), .windows([])])
+    let expiresAt = Date(timeIntervalSince1970: 1_790_000_600)
+    let login = Data(#"{"claudeAiOauth":{"accessToken":"token","expiresAt":1790000600000}}"#.utf8)
+    let reader = ClaudeQuotaReader(
+        readKeychain: { keychainReads.increment(); return .found(login) },
+        requestUsage: { _ in responses.next() }
+    )
+    let now = Date(timeIntervalSince1970: 1_790_000_000)
+
+    _ = await reader.fetch(now: now)
+    _ = await reader.fetch(now: now.addingTimeInterval(60))
+    #expect(keychainReads.value == 1)
+
+    #expect(await reader.fetch(now: now.addingTimeInterval(120)) == .failure("rejected"))
+    _ = await reader.fetch(now: now.addingTimeInterval(180))
+    #expect(keychainReads.value == 2)
+
+    _ = await reader.fetch(now: expiresAt)
+    #expect(keychainReads.value == 3)
+}
+
+@Test func claudeReaderReportsAMissingLoginAsNotConfigured() async {
+    let reader = ClaudeQuotaReader(readKeychain: { .missing }, requestUsage: { _ in .windows([]) })
+
+    #expect(await reader.fetch(now: Date()) == .notConfigured)
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    func increment() {
+        lock.withLock { count += 1 }
+    }
+}
+
+private final class ResponseQueue: @unchecked Sendable {
+    private let lock = NSLock()
+    private var responses: [QuotaFetchResult]
+
+    init(_ responses: [QuotaFetchResult]) {
+        self.responses = responses
+    }
+
+    func next() -> QuotaFetchResult {
+        lock.withLock { responses.removeFirst() }
+    }
 }

@@ -244,6 +244,7 @@ final class CCUsageReader: @unchecked Sendable {
             return .success(lastRun.measurement)
         }
 
+        log("running ccusage \(command)")
         let invocationArguments = arguments ?? Self.defaultArguments(
             command: command,
             on: reportingDate,

@@ -217,3 +217,17 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(QuotaWindow(kind: .weekly, remainingPercent: 100, resetsAt: serverReset).current(at: now).resetsAt
         == serverReset)
 }
+
+@Test @MainActor func statusTitleMarksDataStaleOnceItIsFifteenMinutesOld() {
+    let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
+    func claude(updatedSecondsAgo seconds: TimeInterval) -> ProviderStatus {
+        ProviderStatus(
+            provider: .claude,
+            windows: [window(.fiveHour, 80, resetsIn: 7_200)],
+            updatedAt: now.addingTimeInterval(-seconds)
+        )
+    }
+
+    #expect(title([codex, claude(updatedSecondsAgo: 14 * 60)]) == "Cdx 62% (27m) | Cld 80% (2h)")
+    #expect(title([codex, claude(updatedSecondsAgo: 16 * 60)]) == "Cdx 62% (27m) | Cld 80% (2h) | stale")
+}

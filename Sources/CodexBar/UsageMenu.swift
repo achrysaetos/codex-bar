@@ -115,7 +115,7 @@ final class UsageMenu: NSObject {
         }
 
         guard segments.isEmpty else {
-            let isStale = providers.contains { $0.isStale }
+            let isStale = providers.contains { $0.isStale(at: now) }
             return segments.joined(separator: " | ") + (isStale ? " | stale" : "")
         }
         let codex = providers.first { $0.provider == .codex }
@@ -272,7 +272,7 @@ final class UsageMenu: NSObject {
                 parts.append("\(tokenUsage.totals.month) in the last 30 days")
             }
             if let failureMessage = status.failureMessage {
-                parts.append(status.isStale ? "\(name) data is stale. \(failureMessage)" : failureMessage)
+                parts.append(status.isStale(at: now) ? "\(name) data is stale. \(failureMessage)" : failureMessage)
             } else if status.windows == nil {
                 parts.append("\(name) loading")
             }

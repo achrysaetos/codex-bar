@@ -79,7 +79,7 @@ Codex Bar never reads `~/.codex/auth.json`. The Codex CLI authenticates its own 
 
 For the optional providers, Codex Bar reads the logins those tools already saved and sends each one only to its own service:
 
-- **Claude.** Codex Bar reads the `Claude Code-credentials` keychain item through `/usr/bin/security`. macOS may ask once whether `security` may use it. Codex Bar never refreshes or rewrites the login. When the saved login expires, run `claude` in a terminal to refresh it.
+- **Claude.** Codex Bar reads the `Claude Code-credentials` keychain item through `/usr/bin/security`. macOS may ask once whether `security` may use it. Codex Bar keeps the login in memory and reads the keychain again only when it expires or a request fails. It never refreshes or rewrites the login. When the saved login expires, run `claude` in a terminal to refresh it.
 - **OpenCode Go.** Codex Bar reads the `opencode-go` API key from `~/.local/share/opencode/auth.json`, or from `$XDG_DATA_HOME/opencode/auth.json` when that variable is set.
 
 A provider without a saved login stays out of the menu.
@@ -88,4 +88,4 @@ A provider without a saved login stays out of the menu.
 
 The Codex integration follows OpenAI's [Codex app-server reference](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): initialize the JSONL stdio connection, read `account/rateLimits/read` and `account/usage/read`, and merge `account/rateLimits/updated` notifications.
 
-The Claude and OpenCode Go endpoints are not documented and can change without notice. Codex Bar calls `GET https://api.anthropic.com/api/oauth/usage`, the endpoint behind Claude Code's `/usage`, and `GET https://opencode.ai/zen/go/v1/usage`, the endpoint behind the OpenCode console. Quota percentages for all three providers are checked every minute and on manual refresh. When a provider answers with a rate limit, Codex Bar keeps its last numbers and skips it for five minutes.
+The Claude and OpenCode Go endpoints are not documented and can change without notice. Codex Bar calls `GET https://api.anthropic.com/api/oauth/usage`, the endpoint behind Claude Code's `/usage`, and `GET https://opencode.ai/zen/go/v1/usage`, the endpoint behind the OpenCode console. Quota percentages for all three providers are checked every minute and on manual refresh. When a provider answers with a rate limit, Codex Bar keeps its last numbers and skips it for five minutes. The title adds `| stale` once a provider's numbers are more than 15 minutes old.
