@@ -32,5 +32,5 @@ Accessibility reports each row with literal tab characters between columns, so t
 
 - Opening the menu isn't needed for reads. `state` reads the items while it's closed, and `shot` captures only the status item, not the open menu.
 - Window names fall back to `Primary` and `Secondary` when the server omits the window duration. That's the correct display, not a failure.
-- A row without a countdown means the provider sent no reset time, or a monthly or unnamed window reset before the next read.
+- A row without a countdown means the provider sent no reset time, or the window reset since the last check.
 - A cold `bunx` can take tens of seconds to download ccusage. Give the tokens wait 60 s or more on a fresh machine.

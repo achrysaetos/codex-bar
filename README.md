@@ -46,7 +46,7 @@ With more than one provider, each segment starts with a shorthand (`Cdx` Codex, 
 Cdx 13·30% (4h 25m) | Cld 64·80% (2h 10m) | Opc 100·100·75% (5h)
 ```
 
-Every window shows its countdown, even at 100%. A five-hour window at 100% hasn't started, so it shows the full `5h`. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
+Countdowns come from each provider's reported reset time, even at 100%. When a reset time passes, the window shows 100% with no countdown until the next check a minute later. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
 
 Open the menu for aligned rows per provider with every window, the time until it resets, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time. While anything is loading, **Refresh Now** reads **Refreshing…**:
 

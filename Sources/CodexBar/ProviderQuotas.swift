@@ -59,15 +59,6 @@ struct QuotaWindow: Equatable, Sendable {
             }
         }
 
-        /// Nil when the window's length isn't known, so a passed reset can't be rolled forward.
-        var length: TimeInterval? {
-            switch self {
-            case .fiveHour: 5 * 60 * 60
-            case .weekly: 7 * 24 * 60 * 60
-            case .monthly, .primary, .secondary: nil
-            }
-        }
-
         var countdownUnits: CountdownUnits {
             switch self {
             case .fiveHour, .primary: .hoursMinutes
@@ -81,19 +72,10 @@ struct QuotaWindow: Equatable, Sendable {
     let remainingPercent: Int?
     let resetsAt: Date?
 
-    /// A window whose reset time has passed has reset, even if no newer read arrived.
-    /// An unused 5-hour window hasn't started, so it counts down the full five hours.
+    /// A window whose reset time has passed has reset. Its next reset time comes from the next read.
     func current(at now: Date) -> QuotaWindow {
-        if kind == .fiveHour, let length = kind.length,
-           remainingPercent == 100 || resetsAt.map({ $0 <= now }) == true {
-            return QuotaWindow(kind: kind, remainingPercent: 100, resetsAt: now.addingTimeInterval(length))
-        }
         guard let resetsAt, resetsAt <= now else { return self }
-        return QuotaWindow(
-            kind: kind,
-            remainingPercent: remainingPercent.map { _ in 100 },
-            resetsAt: kind.length.map { resetsAt.addingTimeInterval($0) }
-        )
+        return QuotaWindow(kind: kind, remainingPercent: remainingPercent.map { _ in 100 }, resetsAt: nil)
     }
 }
 

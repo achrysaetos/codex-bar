@@ -32,4 +32,4 @@ Preconditions:
 - These endpoints are undocumented. A parse failure shows `<Provider> returned usage Codex Bar could not read.` and means the response shape changed.
 - Anthropic rate-limits the Claude usage endpoint. A rate limit shows only in `stderr.log` while earlier numbers exist, and Refresh Now does not bypass the five-minute back-off.
 - A pending keychain prompt keeps the Claude read in flight with no section shown. Refresh Now stays enabled.
-- Any 5-hour window at 100% hasn't started, so it always shows `5h`, whatever reset time the provider reports.
+- Countdowns come from the provider's reset time. For an unused 5-hour window, Codex and OpenCode report about five hours from now, so it reads close to `5h`.

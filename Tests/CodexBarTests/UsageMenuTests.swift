@@ -37,7 +37,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (27m) | Cld 80·20% (2h) | Opc 100·88·75% (5h)")
+    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (27m) | Cld 80·20% (2h) | Opc 100·88·75%")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -137,7 +137,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "Cdx 62% (27m) | Cld 100·50% (5h) | stale")
+    #expect(title([codex, claude]) == "Cdx 62% (27m) | Cld 100·50% | stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
@@ -173,7 +173,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         "\t13.2M (1d) · 36.0M (7d) · 588.2M (30d)",
     ])
     #expect(UsageMenu.sectionTitles(for: openCode, formatter: formatter, now: now, locale: posix) == [
-        "OpenCode\t5-hour\t100% left\t5h",
+        "OpenCode\t5-hour\t100% left",
         "\tWeekly\t61% left\t11h",
         "\tMonthly\t75% left\t2w 3d",
         "\tUnavailable",
@@ -196,26 +196,20 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     ])
 }
 
-@Test func aPassedResetRollsForwardByTheWindowLengthWhenItIsKnown() {
+@Test func aPassedResetShowsAFreshWindowUntilTheNextRead() {
     let passed = now.addingTimeInterval(-60)
 
-    #expect(QuotaWindow(kind: .fiveHour, remainingPercent: 20, resetsAt: passed).current(at: now)
-        == QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: now.addingTimeInterval(5 * 3_600)))
-    #expect(QuotaWindow(kind: .weekly, remainingPercent: 20, resetsAt: passed).current(at: now)
-        == QuotaWindow(kind: .weekly, remainingPercent: 100, resetsAt: passed.addingTimeInterval(7 * 86_400)))
-    #expect(QuotaWindow(kind: .monthly, remainingPercent: 20, resetsAt: passed).current(at: now)
-        == QuotaWindow(kind: .monthly, remainingPercent: 100, resetsAt: nil))
+    for kind in [QuotaWindow.Kind.fiveHour, .weekly, .monthly] {
+        #expect(QuotaWindow(kind: kind, remainingPercent: 20, resetsAt: passed).current(at: now)
+            == QuotaWindow(kind: kind, remainingPercent: 100, resetsAt: nil))
+    }
 }
 
-@Test func anUnstartedFiveHourWindowCountsDownTheFullFiveHours() {
-    let serverReset = now.addingTimeInterval(4 * 3_600 + 58 * 60)
+@Test func anUnpassedResetKeepsTheProvidersTimeEvenAtFullQuota() {
+    let providerReset = now.addingTimeInterval(4 * 3_600 + 58 * 60)
+    let window = QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: providerReset)
 
-    #expect(QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: serverReset).current(at: now).resetsAt
-        == now.addingTimeInterval(5 * 3_600))
-    #expect(QuotaWindow(kind: .fiveHour, remainingPercent: 99, resetsAt: serverReset).current(at: now).resetsAt
-        == serverReset)
-    #expect(QuotaWindow(kind: .weekly, remainingPercent: 100, resetsAt: serverReset).current(at: now).resetsAt
-        == serverReset)
+    #expect(window.current(at: now) == window)
 }
 
 @Test @MainActor func statusTitleMarksDataStaleOnceItIsFifteenMinutesOld() {
