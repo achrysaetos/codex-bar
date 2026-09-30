@@ -1,6 +1,6 @@
 # Codex Bar
 
-Codex Bar is a lightweight macOS menu-bar utility that shows the remaining quota in your Codex five-hour and weekly windows. It uses your existing Codex CLI login through the official `codex app-server --stdio` protocol.
+Codex Bar is a lightweight macOS menu-bar utility that shows how much quota remains in your Codex five-hour and weekly windows. If you also use Claude Code or OpenCode Go, it shows their quota windows too. Codex data comes from your existing Codex CLI login through the official `codex app-server --stdio` protocol.
 
 ## Requirements
 
@@ -9,6 +9,8 @@ Codex Bar is a lightweight macOS menu-bar utility that shows the remaining quota
 - Codex CLI available on `PATH`
 - A ChatGPT account signed in through `codex login`
 - Bun for immediate local token usage (optional)
+- Claude Code signed in with a Pro or Max subscription (optional)
+- OpenCode signed in to OpenCode Go (optional)
 
 ## Verify
 
@@ -23,23 +25,45 @@ swift build -c release
 ./codex-bar
 ```
 
-The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item or read `~/.codex/auth.json` directly.
+The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item.
 
-The menu-bar text shows remaining quota and reset countdowns:
+With only Codex, the menu-bar text shows remaining quota and reset countdowns for both windows:
 
 ```text
 13% (4h 25m) · 30% (1d 7h)
 ```
 
-Open the menu for reset times, rolling token usage, last-update status, and **Refresh Now**:
+With more than one provider, it shows each provider's tightest window:
 
 ```text
-Tokens: 368.1M (1d) · 671.5M (7d) · 3.2B (30d)
-Updated at 9:41 AM
+Codex 13% (4h 25m) · Claude 64% (2h 10m) · Go 75% (3d)
 ```
 
-The `d`, `w`, and `m` values cover today, the rolling last 7 days, and the rolling last 30 days. Token usage prefers the local totals reported by pinned `ccusage@20.0.20`; the official Codex account buckets are used only as a fallback. Local usage reads `~/.codex` on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
+Open the menu for one section per provider with every window and its reset time, the Codex rolling token usage, any failure, and **Refresh Now** with the last update time:
+
+```text
+Codex
+5-hour: 13% remaining · resets Sep 29, 2026 at 7:33 PM
+Weekly: 30% remaining · resets Oct 5, 2026 at 5:52 PM
+Tokens: 368.1M (1d) · 671.5M (7d) · 3.2B (30d)
+Refresh Now (updated at 9:41 AM)
+```
+
+The token values cover today, the rolling last 7 days, and the rolling last 30 days. Token usage prefers the local totals reported by pinned `ccusage@20.0.20`; the official Codex account buckets are used only as a fallback. Local usage reads `~/.codex` on launch, every five minutes, and on manual refresh, so it does not include work from other machines or cloud tasks. Bun may download the pinned ccusage package on first use. If Bun or ccusage is unavailable, Codex Bar continues using the official account data.
+
+## Credentials
+
+Codex Bar never reads `~/.codex/auth.json`. The Codex CLI authenticates its own app-server.
+
+For the optional providers, Codex Bar reads the logins those tools already saved and sends each one only to its own service:
+
+- **Claude.** Codex Bar reads the `Claude Code-credentials` keychain item through `/usr/bin/security`. macOS may ask once whether `security` may use it. Codex Bar never refreshes or rewrites the login. When the saved login expires, open Claude Code to refresh it.
+- **OpenCode Go.** Codex Bar reads the `opencode-go` API key from `~/.local/share/opencode/auth.json`, or from `$XDG_DATA_HOME/opencode/auth.json` when that variable is set.
+
+A provider without a saved login stays out of the menu.
 
 ## Protocol
 
-The integration follows OpenAI's [Codex app-server reference](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): initialize the JSONL stdio connection, read `account/rateLimits/read` and `account/usage/read`, and merge `account/rateLimits/updated` notifications.
+The Codex integration follows OpenAI's [Codex app-server reference](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): initialize the JSONL stdio connection, read `account/rateLimits/read` and `account/usage/read`, and merge `account/rateLimits/updated` notifications.
+
+The Claude and OpenCode Go endpoints are not documented and can change without notice. Codex Bar calls `GET https://api.anthropic.com/api/oauth/usage`, the endpoint behind Claude Code's `/usage`, and `GET https://opencode.ai/zen/go/v1/usage`, the endpoint behind the OpenCode console. Each is polled at most once every five minutes and on manual refresh.
