@@ -59,7 +59,7 @@ The feature map in `features/README.md` lists each user-facing feature and its r
 
 ## Evidence
 
-Every run writes to `.verify/runs/<timestamp>-<mode>/` (gitignored). It contains `pid`, `mode`, `stdout.log`, `stderr.log` (the app logs `Codex Bar: …` lines here), `actions.log` (every press, timestamped), and the numbered `state` and `shot` artifacts in the order you captured them.
+Every run writes to `.verify/runs/<timestamp>-<mode>/` (gitignored). It contains `pid`, `mode`, `stdout.log`, `stderr.log` (the app logs `Codex Bar: …` lines here), `actions.log` (every press, timestamped), `exit-status` (the app's exit code once it ends, where 128+N means signal N), and the numbered `state` and `shot` artifacts in the order you captured them.
 
 Proof standards:
 

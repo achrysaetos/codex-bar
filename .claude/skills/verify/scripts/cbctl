@@ -124,12 +124,19 @@ cmd_launch() {
     ln -sfn "$dir" "$CURRENT"
     echo "$mode" > "$dir/mode"
 
-    if [ "$mode" = "no-codex" ]; then
-        PATH=/usr/bin:/bin nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
-    else
-        nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
-    fi
-    echo $! > "$dir/pid"
+    # A watcher records how the app exited (128+N means signal N), which is otherwise lost once cbctl returns.
+    (
+        trap '' HUP
+        if [ "$mode" = "no-codex" ]; then
+            PATH=/usr/bin:/bin nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
+        else
+            nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
+        fi
+        echo $! > "$dir/pid"
+        wait $!
+        echo "$? at $(date +%T)" > "$dir/exit-status"
+    ) &
+    while [ ! -s "$dir/pid" ]; do sleep 0.05; done
 
     local pid deadline title
     pid="$(cat "$dir/pid")"
@@ -258,7 +265,7 @@ cmd_stop() {
         sleep 0.5
         report_children "${children:-}"
     else
-        echo "pid $pid already exited"
+        echo "pid $pid already exited (exit status $(cat "$dir/exit-status" 2>/dev/null || echo unknown))"
     fi
     rm "$CURRENT"
     echo "evidence kept at $dir"
