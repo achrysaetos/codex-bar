@@ -27,17 +27,19 @@ swift build -c release
 
 The first run builds the release executable. Codex Bar stays out of the Dock and runs until you choose **Quit Codex Bar** from its menu. It does not install a login item.
 
-With only Codex, the menu-bar text shows remaining quota and reset countdowns for both windows:
+The menu-bar text shows the remaining quota in each provider's five-hour window and the countdown to its reset. With only Codex it reads:
 
 ```text
-13% (4h 25m) · 30% (1d 7h)
+13% (4h 25m)
 ```
 
-With more than one provider, it shows each provider's tightest window:
+With more than one provider, each segment is named:
 
 ```text
-Codex 13% (4h 25m) · Claude 64% (2h 10m) · Go 75% (3d)
+Codex 13% (4h 25m) · Claude 64% (2h 10m) · Go 100%
 ```
+
+A five-hour window with no usage has no countdown.
 
 Open the menu for one section per provider with every window and its reset time, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time:
 

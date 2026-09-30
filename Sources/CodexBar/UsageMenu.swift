@@ -92,21 +92,15 @@ final class UsageMenu: NSObject {
         }
 
         let providers = providers.map { $0.current(at: now) }
-        let segments: [String]
-        if providers.count == 1 {
-            segments = (providers[0].windows ?? []).compactMap(segment)
-        } else {
-            segments = providers.compactMap { status in
-                let tightest = status.windows?
-                    .filter { $0.remainingPercent != nil }
-                    .min { $0.remainingPercent! < $1.remainingPercent! }
-                if let tightest = tightest.flatMap(segment) {
-                    return "\(status.provider.shortName) \(tightest)"
-                }
-                return status.windows == nil && status.failureMessage != nil
-                    ? "\(status.provider.shortName) unavailable"
-                    : nil
+        let showsNames = providers.count > 1
+        let segments = providers.compactMap { status -> String? in
+            // Every reader lists the 5-hour window first.
+            if let fiveHour = status.windows?.first.flatMap(segment) {
+                return showsNames ? "\(status.provider.shortName) \(fiveHour)" : fiveHour
             }
+            return showsNames && status.windows == nil && status.failureMessage != nil
+                ? "\(status.provider.shortName) unavailable"
+                : nil
         }
 
         guard segments.isEmpty else {
