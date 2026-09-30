@@ -95,12 +95,12 @@ final class UsageMenu: NSObject {
             guard let fiveHour = windows.first, windows.contains(where: { $0.remainingPercent != nil }) else {
                 return nil
             }
-            let percentages = windows.map { $0.remainingPercent.map(String.init) ?? "—" }.joined(separator: "/")
+            let percentages = windows.map { $0.remainingPercent.map { "\($0)%" } ?? "—" }.joined(separator: " · ")
             let units = fiveHour.kind.countdownUnits
             guard let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now) else {
-                return "\(percentages)%"
+                return percentages
             }
-            return "\(percentages)% (\(countdown))"
+            return "\(percentages) (\(countdown))"
         }
 
         let providers = providers.map { $0.current(at: now) }
@@ -116,7 +116,7 @@ final class UsageMenu: NSObject {
 
         guard segments.isEmpty else {
             let isStale = providers.contains { $0.isStale }
-            return segments.joined(separator: " · ") + (isStale ? " · stale" : "")
+            return segments.joined(separator: " | ") + (isStale ? " | stale" : "")
         }
         let codex = providers.first { $0.provider == .codex }
         if codex?.failureMessage != nil { return "Codex unavailable" }

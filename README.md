@@ -37,13 +37,13 @@ For development, `./codex-bar` builds and runs the release executable in the for
 The menu-bar text shows the remaining quota in each provider's windows, five-hour first, then weekly, and for OpenCode monthly, followed by the countdown to the five-hour reset. With only Codex it reads:
 
 ```text
-13/30% (4h 25m)
+13% · 30% (4h 25m)
 ```
 
 With more than one provider, each segment starts with a shorthand (`Cdx` Codex, `Cld` Claude, `Opc` OpenCode):
 
 ```text
-Cdx 13/30% (4h 25m) · Cld 64/80% (2h 10m) · Opc 100/100/75% (5h)
+Cdx 13% · 30% (4h 25m) | Cld 64% · 80% (2h 10m) | Opc 100% · 100% · 75% (5h)
 ```
 
 Every window shows its countdown, even at 100%. A five-hour window at 100% hasn't started, so it shows the full `5h`. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
