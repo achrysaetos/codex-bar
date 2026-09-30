@@ -170,13 +170,13 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(UsageMenu.sectionTitles(for: codex, formatter: formatter, now: now, locale: posix) == [
         "Codex\t5-hour\t92% left\t4h 15m",
         "\tWeekly\t85% left\t5d 22h",
-        "\tTokens\t13.2M (1d) · 36.0M (7d) · 588.2M (30d)",
+        "\tTokens: 13.2M (1d) · 36.0M (7d) · 588.2M (30d)",
     ])
     #expect(UsageMenu.sectionTitles(for: openCode, formatter: formatter, now: now, locale: posix) == [
         "OpenCode\t5-hour\t100% left",
         "\tWeekly\t61% left\t11h",
         "\tMonthly\t75% left\t2w 3d",
-        "\tTokens\tUnavailable",
+        "\tTokens: Unavailable",
     ])
 }
 
@@ -187,11 +187,11 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
 
     #expect(UsageMenu.sectionTitles(for: loading, formatter: formatter, now: now, locale: posix) == [
         "Codex\tLoading…",
-        "\tTokens\tLoading…",
+        "\tTokens: Loading…",
     ])
     #expect(UsageMenu.sectionTitles(for: failed, formatter: formatter, now: now, locale: posix) == [
         "Claude\tUnavailable",
-        "\tTokens\tUnavailable",
+        "\tTokens: Unavailable",
         "The saved Claude Code login expired.",
     ])
 }
