@@ -133,9 +133,10 @@ cmd_launch() {
             nohup "$BIN" >"$dir/stdout.log" 2>"$dir/stderr.log" &
         fi
         echo $! > "$dir/pid"
-        wait $!
-        echo "$? at $(date +%T)" > "$dir/exit-status"
-    ) &
+        status=0
+        wait $! || status=$?
+        echo "$status at $(date +%T)" > "$dir/exit-status"
+    ) 2>/dev/null &
     while [ ! -s "$dir/pid" ]; do sleep 0.05; done
 
     local pid deadline title
