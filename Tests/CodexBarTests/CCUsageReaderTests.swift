@@ -308,3 +308,31 @@ private func processExited(_ pid: pid_t, timeout: Duration = .seconds(1)) async 
     }
     return kill(pid, 0) == -1 && errno == ESRCH
 }
+
+@Test func ccusageReadersNeverRunAtTheSameTime() async throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let reportingDate = testDate(year: 2026, month: 8, day: 25)
+    func reader() -> CCUsageReader {
+        CCUsageReader(
+            executableURL: URL(fileURLWithPath: "/bin/sh"),
+            arguments: [
+                "-c",
+                #"mkdir "$1/lock" || exit 9; sleep 0.2; rmdir "$1/lock"; printf '{"daily":[{"date":"2026-08-25","totalTokens":1}]}'"#,
+                "ccusage-test",
+                directory.path,
+            ],
+            now: { reportingDate },
+            timeout: 5
+        )
+    }
+
+    async let first = read(using: reader())
+    async let second = read(using: reader())
+    let results = await [first, second]
+
+    #expect(results.allSatisfy { if case .success = $0 { true } else { false } })
+}

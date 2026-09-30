@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         invalidateTimers()
+        ccusageReaders.values.forEach { $0.cancel() }
         ccusageReaders.values.forEach { $0.cancelAndWait() }
         connection?.stopAndWait()
     }

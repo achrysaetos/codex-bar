@@ -142,7 +142,8 @@ final class CCUsageReader: @unchecked Sendable {
     private let calendar: Calendar
     private let timeout: TimeInterval
     private let shutdownGracePeriod: TimeInterval
-    private let queue = DispatchQueue(label: "com.codexbar.ccusage", qos: .utility)
+    // Concurrent `bunx` runs race on Bun's package install and fail, so every reader shares one serial queue.
+    private static let queue = DispatchQueue(label: "com.codexbar.ccusage", qos: .utility)
     private let stateLock = NSLock()
     private var isCancelled = false
 
@@ -182,17 +183,21 @@ final class CCUsageReader: @unchecked Sendable {
     func read(
         completion: @escaping @MainActor @Sendable (Result<CCUsageMeasurement, Failure>) -> Void
     ) {
-        queue.async { [self] in
+        Self.queue.async { [self] in
             let result = run()
             Task { @MainActor in completion(result) }
         }
     }
 
-    func cancelAndWait() {
+    func cancel() {
         stateLock.lock()
         isCancelled = true
         stateLock.unlock()
-        queue.sync {}
+    }
+
+    func cancelAndWait() {
+        cancel()
+        Self.queue.sync {}
     }
 
     private func run() -> Result<CCUsageMeasurement, Failure> {
