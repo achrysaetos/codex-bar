@@ -33,4 +33,4 @@ Preconditions:
 
 - Minutes in countdowns round up, so `0m` appears only at or after the reset time.
 - Right after launch, a `rateLimits/updated` notification can change the title before the first read finishes. Wait on the pattern, not a fixed delay.
-- `· stale` appears only when a failure happens after data loaded. `--no-codex` never loads data, so it can't produce `stale`.
+- `| stale` appears only when a failure happens after data loaded. `--no-codex` never loads data, so it can't produce `stale`.
