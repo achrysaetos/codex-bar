@@ -57,7 +57,7 @@ Codex Bar never reads `~/.codex/auth.json`. The Codex CLI authenticates its own 
 
 For the optional providers, Codex Bar reads the logins those tools already saved and sends each one only to its own service:
 
-- **Claude.** Codex Bar reads the `Claude Code-credentials` keychain item through `/usr/bin/security`. macOS may ask once whether `security` may use it. Codex Bar never refreshes or rewrites the login. When the saved login expires, open Claude Code to refresh it.
+- **Claude.** Codex Bar reads the `Claude Code-credentials` keychain item through `/usr/bin/security`. macOS may ask once whether `security` may use it. Codex Bar never refreshes or rewrites the login. When the saved login expires, run `claude` in a terminal to refresh it.
 - **OpenCode Go.** Codex Bar reads the `opencode-go` API key from `~/.local/share/opencode/auth.json`, or from `$XDG_DATA_HOME/opencode/auth.json` when that variable is set.
 
 A provider without a saved login stays out of the menu.

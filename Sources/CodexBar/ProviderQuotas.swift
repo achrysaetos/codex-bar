@@ -52,8 +52,14 @@ enum ClaudeQuota {
         case let .found(data):
             credential = data
         }
-        guard let token = accessToken(fromCredential: credential, now: Date()) else {
-            return .failure("Claude sign-in expired. Open Claude Code to refresh it.")
+        let token: String
+        switch self.credential(from: credential, now: Date()) {
+        case let .token(value):
+            token = value
+        case .expired:
+            return .failure("The saved Claude Code login expired. Run claude in a terminal to refresh it.")
+        case .unrecognized:
+            return .failure("Codex Bar did not recognize the saved Claude Code login.")
         }
 
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
@@ -62,21 +68,27 @@ enum ClaudeQuota {
         return await fetchQuota(request, provider: .claude, parse: windows(from:))
     }
 
-    static func accessToken(fromCredential data: Data, now: Date) -> String? {
-        struct Credential: Decodable {
+    enum Credential: Equatable {
+        case token(String)
+        case expired
+        case unrecognized
+    }
+
+    static func credential(from data: Data, now: Date) -> Credential {
+        struct Stored: Decodable {
             struct OAuth: Decodable {
                 let accessToken: String
                 let expiresAt: Double?
             }
             let claudeAiOauth: OAuth
         }
-        guard let oauth = try? JSONDecoder().decode(Credential.self, from: data).claudeAiOauth else {
-            return nil
+        guard let oauth = try? JSONDecoder().decode(Stored.self, from: data).claudeAiOauth else {
+            return .unrecognized
         }
         if let expiresAt = oauth.expiresAt, Date(timeIntervalSince1970: expiresAt / 1000) <= now {
-            return nil
+            return .expired
         }
-        return oauth.accessToken
+        return .token(oauth.accessToken)
     }
 
     static func windows(from data: Data) throws -> [QuotaWindow] {
