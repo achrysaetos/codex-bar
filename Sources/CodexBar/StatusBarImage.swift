@@ -56,8 +56,8 @@ enum StatusBarImage {
             drawText("•", countdownFont, label, countdownX + textWidth(cell.countdown ?? "", countdownFont) + 1.5, 11.5)
         }
 
-        drawBar(x: x, y: 7.5, width: barWidth, height: 3.5, percent: cell.fiveHourLeft)
-        drawBar(x: x, y: 2.5, width: barWidth, height: 1.5, percent: cell.longTermLeft)
+        drawBar(x: x, y: 7.75, width: barWidth, height: 3, percent: cell.fiveHourLeft)
+        drawBar(x: x, y: 2.25, width: barWidth, height: 2, percent: cell.longTermLeft)
         // The number column sits right of the bars, clear of the header, so both numbers fit stacked.
         let numberX = x + barWidth + 3
         drawText(cell.fiveHourLeft.map(String.init) ?? "—", percentFont, label, numberX, 5)
