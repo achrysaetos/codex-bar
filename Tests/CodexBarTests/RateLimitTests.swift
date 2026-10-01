@@ -43,7 +43,7 @@ import Testing
     #expect(formatter.timeString(Date(timeIntervalSince1970: 1_704_164_640)) == "3:04 AM")
 }
 
-@Test func countdownsUseEachWindowsUnitsAndFallBackWhenTheLargerUnitIsZero() {
+@Test func countdownsAlwaysShowBothUnitsOfTheWindowsPair() {
     let formatter = ResetTimeFormatter()
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     func countdown(_ seconds: TimeInterval?, _ units: CountdownUnits) -> String? {
@@ -51,15 +51,15 @@ import Testing
     }
 
     #expect(countdown(15_900, .hoursMinutes) == "4h 25m")
-    #expect(countdown(14_400, .hoursMinutes) == "4h")
-    #expect(countdown(2_520, .hoursMinutes) == "42m")
-    #expect(countdown(0, .hoursMinutes) == "0m")
-    #expect(countdown(-1, .hoursMinutes) == "0m")
+    #expect(countdown(14_400, .hoursMinutes) == "4h 0m")
+    #expect(countdown(2_520, .hoursMinutes) == "0h 42m")
+    #expect(countdown(0, .hoursMinutes) == "0h 0m")
+    #expect(countdown(-1, .hoursMinutes) == "0h 0m")
     #expect(countdown(nil, .hoursMinutes) == nil)
     #expect(countdown(511_200, .daysHours) == "5d 22h")
-    #expect(countdown(86_400, .daysHours) == "1d")
-    #expect(countdown(39_600, .daysHours) == "11h")
+    #expect(countdown(86_400, .daysHours) == "1d 0h")
+    #expect(countdown(39_600, .daysHours) == "0d 11h")
     #expect(countdown(1_468_800, .weeksDays) == "2w 3d")
-    #expect(countdown(604_800, .weeksDays) == "1w")
-    #expect(countdown(273_600, .weeksDays) == "3d 4h")
+    #expect(countdown(604_800, .weeksDays) == "1w 0d")
+    #expect(countdown(273_600, .weeksDays) == "0w 3d")
 }

@@ -111,23 +111,17 @@ struct ResetTimeFormatter: Sendable {
             .replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
-    /// Uses the largest unit pair `units` allows, dropping to the next smaller pair when the larger unit is zero.
     func countdownString(resetsAt: Date?, units: CountdownUnits, now: Date = Date()) -> String? {
         guard let resetsAt else { return nil }
         let minutes = Int(ceil(max(0, resetsAt.timeIntervalSince(now)) / 60))
-
-        func pair(_ large: Int, _ largeUnit: String, _ small: Int, _ smallUnit: String) -> String {
-            small > 0 ? "\(large)\(largeUnit) \(small)\(smallUnit)" : "\(large)\(largeUnit)"
+        let hour = 60, day = 24 * 60, week = 7 * 24 * 60
+        switch units {
+        case .hoursMinutes:
+            return "\(minutes / hour)h \(minutes % hour)m"
+        case .daysHours:
+            return "\(minutes / day)d \(minutes % day / hour)h"
+        case .weeksDays:
+            return "\(minutes / week)w \(minutes % week / day)d"
         }
-        if units == .weeksDays, minutes >= 7 * 24 * 60 {
-            return pair(minutes / (7 * 24 * 60), "w", minutes % (7 * 24 * 60) / (24 * 60), "d")
-        }
-        if units != .hoursMinutes, minutes >= 24 * 60 {
-            return pair(minutes / (24 * 60), "d", minutes % (24 * 60) / 60, "h")
-        }
-        if minutes >= 60 {
-            return pair(minutes / 60, "h", minutes % 60, "m")
-        }
-        return "\(minutes)m"
     }
 }

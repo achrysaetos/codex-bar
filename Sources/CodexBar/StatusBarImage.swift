@@ -61,14 +61,14 @@ enum StatusBarImage {
         // The number column sits right of the bars, clear of the header, so both numbers fit stacked.
         let numberX = x + barWidth + 3
         drawText(cell.fiveHourLeft.map(String.init) ?? "—", percentFont, label, numberX, 5)
-        drawText(cell.longTermLeft.map(String.init) ?? "—", percentFont, label.withAlphaComponent(0.8), numberX, -1)
+        drawText(cell.longTermLeft.map(String.init) ?? "—", percentFont, label, numberX, -1)
 
         context?.restoreGState()
     }
 
     private static func drawBar(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, percent: Int?) {
         let radius = height / 2
-        NSColor.labelColor.withAlphaComponent(0.25).setFill()
+        NSColor.labelColor.withAlphaComponent(0.15).setFill()
         NSBezierPath(roundedRect: CGRect(x: x, y: y, width: width, height: height), xRadius: radius, yRadius: radius).fill()
         guard let percent else { return }
         fillColor(percent).setFill()
@@ -76,10 +76,11 @@ enum StatusBarImage {
         NSBezierPath(roundedRect: CGRect(x: x, y: y, width: fill, height: height), xRadius: radius, yRadius: radius).fill()
     }
 
+    /// Normal fills stay soft so the solid text leads; warning colors stay full strength to stand out.
     private static func fillColor(_ percent: Int) -> NSColor {
         if percent < 15 { return .systemRed }
         if percent < 30 { return .systemYellow }
-        return .labelColor
+        return NSColor.labelColor.withAlphaComponent(0.6)
     }
 
     private static func textWidth(_ text: String, _ font: NSFont) -> CGFloat {

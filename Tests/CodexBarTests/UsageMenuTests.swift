@@ -37,7 +37,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (27m) | Cld 80·20% (2h) | Opc 100·88·75%")
+    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (0h 27m) | Cld 80·20% (2h 0m) | Opc 100·88·75%")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -48,7 +48,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let claude = ProviderStatus(provider: .claude, windows: nil, failureMessage: "Claude sign-in expired.")
 
-    #expect(title([codex, claude]) == "Cdx 62% (27m) | Cld unavailable | stale")
+    #expect(title([codex, claude]) == "Cdx 62% (0h 27m) | Cld unavailable | stale")
 }
 
 @Test @MainActor func statusTitleFallsBackWhenNoProviderHasQuota() {
@@ -137,14 +137,14 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "Cdx 62% (27m) | Cld 100·50%* | stale")
+    #expect(title([codex, claude]) == "Cdx 62% (0h 27m) | Cld 100·50%* | stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
     let codex = ProviderStatus(provider: .codex, failureMessage: "The Codex CLI is unavailable.")
     let claude = ProviderStatus(provider: .claude, windows: [window(.fiveHour, 80, resetsIn: 7_200)])
 
-    #expect(title([codex, claude]) == "Cdx unavailable | Cld 80% (2h)")
+    #expect(title([codex, claude]) == "Cdx unavailable | Cld 80% (2h 0m)")
 }
 
 @Test @MainActor func menuRowsPutTheProviderOnItsFirstRowAndAlignColumnsWithTabs() {
@@ -174,7 +174,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     ])
     #expect(UsageMenu.sectionTitles(for: openCode, formatter: formatter, now: now, locale: posix) == [
         "OpenCode\t5-hour\t100% left",
-        "\tWeekly\t61% left\t11h",
+        "\tWeekly\t61% left\t0d 11h",
         "\tMonthly\t75% left\t2w 3d",
         "\tUnavailable",
     ])
@@ -222,8 +222,8 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         )
     }
 
-    #expect(title([codex, claude(updatedSecondsAgo: 14 * 60)]) == "Cdx 62% (27m) | Cld 80% (2h)")
-    #expect(title([codex, claude(updatedSecondsAgo: 16 * 60)]) == "Cdx 62% (27m) | Cld 80% (2h) | stale")
+    #expect(title([codex, claude(updatedSecondsAgo: 14 * 60)]) == "Cdx 62% (0h 27m) | Cld 80% (2h 0m)")
+    #expect(title([codex, claude(updatedSecondsAgo: 16 * 60)]) == "Cdx 62% (0h 27m) | Cld 80% (2h 0m) | stale")
 }
 
 @Test func anUnstartedFiveHourWindowHoldsAtFiveHoursBetweenReads() {
@@ -245,11 +245,11 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         ])])
     }
 
-    #expect(star(weeklyLeft: 89, resetsIn: 17 * 3_600) == "50·89% (1h)*")
-    #expect(star(weeklyLeft: 70, resetsIn: 2 * 86_400 + 3 * 3_600) == "50·70% (1h)*")
-    #expect(star(weeklyLeft: 83, resetsIn: 5 * 86_400 + 18 * 3_600) == "50·83% (1h)")
-    #expect(star(weeklyLeft: 60, resetsIn: 2 * 86_400) == "50·60% (1h)")
-    #expect(star(weeklyLeft: 0, resetsIn: 17 * 3_600) == "50·0% (1h)")
+    #expect(star(weeklyLeft: 89, resetsIn: 17 * 3_600) == "50·89% (1h 0m)*")
+    #expect(star(weeklyLeft: 70, resetsIn: 2 * 86_400 + 3 * 3_600) == "50·70% (1h 0m)*")
+    #expect(star(weeklyLeft: 83, resetsIn: 5 * 86_400 + 18 * 3_600) == "50·83% (1h 0m)")
+    #expect(star(weeklyLeft: 60, resetsIn: 2 * 86_400) == "50·60% (1h 0m)")
+    #expect(star(weeklyLeft: 0, resetsIn: 17 * 3_600) == "50·0% (1h 0m)")
 }
 
 @Test @MainActor func statusCellsCarryEachProvidersBarsAndCountdown() {
@@ -267,8 +267,8 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     let cells = UsageMenu.statusCells(providers: [claude, openCode, codex], formatter: ResetTimeFormatter(), now: now)
 
     #expect(cells == [
-        StatusCell(name: "CLD", countdown: "2h", fiveHourLeft: 78, longTermLeft: 97, hasSpareWeeklyQuota: false, isDimmed: false),
-        StatusCell(name: "OPC", countdown: "5h", fiveHourLeft: 100, longTermLeft: 75, hasSpareWeeklyQuota: true, isDimmed: false),
+        StatusCell(name: "CLD", countdown: "2h 0m", fiveHourLeft: 78, longTermLeft: 97, hasSpareWeeklyQuota: false, isDimmed: false),
+        StatusCell(name: "OPC", countdown: "5h 0m", fiveHourLeft: 100, longTermLeft: 75, hasSpareWeeklyQuota: true, isDimmed: false),
         StatusCell(name: "CDX", countdown: nil, fiveHourLeft: nil, longTermLeft: nil, hasSpareWeeklyQuota: false, isDimmed: true),
     ])
 }

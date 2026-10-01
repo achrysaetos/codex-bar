@@ -1,6 +1,6 @@
 # Menu-bar title
 
-The status item shows each provider's remaining percentages, 5-hour first, then weekly, and for OpenCode monthly, separated by `·` with no spaces, with one `%` after the last, and followed by the countdown to the 5-hour reset. Providers are separated by `|`. With only Codex it reads like `62·86% (31m)`. When Claude or OpenCode is also signed in, each segment starts with a shorthand (`Cdx`, `Cld`, `Opc`), such as `Cdx 62·86% (31m) | Cld 55·62% (2h 11m) | Opc 100·100·75% (5h)`. While loading it reads `Codex …`, on failure `Codex unavailable`, and it appends `| stale` when older data is shown next to a failure.
+The status item shows each provider's remaining percentages, 5-hour first, then weekly, and for OpenCode monthly, separated by `·` with no spaces, with one `%` after the last, and followed by the countdown to the 5-hour reset. Providers are separated by `|`. With only Codex it reads like `62·86% (0h 31m)`. When Claude or OpenCode is also signed in, each segment starts with a shorthand (`Cdx`, `Cld`, `Opc`), such as `Cdx 62·86% (0h 31m) | Cld 55·62% (2h 11m) | Opc 100·100·75% (5h 0m)`. While loading it reads `Codex …`, on failure `Codex unavailable`, and it appends `| stale` when older data is shown next to a failure.
 
 ## Sub-features
 
