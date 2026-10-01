@@ -1,7 +1,7 @@
 import AppKit
 
-/// One provider in the menu-bar image: a name and 5-hour countdown over a thick 5-hour bar,
-/// a thin bar for the tightest longer window, and the 5-hour percentage beside them.
+/// One provider in the menu-bar image: a name and 5-hour countdown over a thick 5-hour bar and
+/// a thin bar for the tightest longer window, each with its percentage beside it.
 struct StatusCell: Equatable {
     let name: String
     let countdown: String?
@@ -18,28 +18,21 @@ enum StatusBarImage {
     private static let minimumBarWidth: CGFloat = 34
     private static let nameFont = NSFont.systemFont(ofSize: 8, weight: .semibold)
     private static let countdownFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
-    private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
+    private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7, weight: .medium)
 
     /// Drawn on demand, so label colors follow the menu bar's current appearance.
     static func image(for cells: [StatusCell]) -> NSImage {
-        let widths = cells.map(cellWidth)
-        let size = NSSize(width: widths.reduce(0, +) + gap * CGFloat(max(0, cells.count - 1)), height: height)
+        // Every provider shares one bar length, wide enough for the longest name and countdown.
+        let barWidth = cells.map(headerWidth).reduce(minimumBarWidth, max)
+        let cellWidth = barWidth + 3 + textWidth("100", percentFont)
+        let count = CGFloat(cells.count)
+        let size = NSSize(width: cellWidth * count + gap * max(0, count - 1), height: height)
         return NSImage(size: size, flipped: false) { _ in
-            var x: CGFloat = 0
-            for (cell, width) in zip(cells, widths) {
-                draw(cell, at: x)
-                x += width + gap
+            for (index, cell) in cells.enumerated() {
+                draw(cell, at: CGFloat(index) * (cellWidth + gap), barWidth: barWidth)
             }
             return true
         }
-    }
-
-    private static func cellWidth(_ cell: StatusCell) -> CGFloat {
-        barWidth(cell) + 3 + textWidth("100", percentFont)
-    }
-
-    private static func barWidth(_ cell: StatusCell) -> CGFloat {
-        max(minimumBarWidth, headerWidth(cell))
     }
 
     private static func headerWidth(_ cell: StatusCell) -> CGFloat {
@@ -48,7 +41,7 @@ enum StatusBarImage {
             + (cell.hasSpareWeeklyQuota ? 7 : 0)
     }
 
-    private static func draw(_ cell: StatusCell, at x: CGFloat) {
+    private static func draw(_ cell: StatusCell, at x: CGFloat, barWidth: CGFloat) {
         let context = NSGraphicsContext.current?.cgContext
         context?.saveGState()
         if cell.isDimmed { context?.setAlpha(0.45) }
@@ -63,10 +56,12 @@ enum StatusBarImage {
             drawText("•", countdownFont, label, countdownX + textWidth(cell.countdown ?? "", countdownFont) + 1.5, 11.5)
         }
 
-        let width = barWidth(cell)
-        drawBar(x: x, y: 5, width: width, height: 5, percent: cell.fiveHourLeft)
-        drawBar(x: x, y: 1.5, width: width, height: 2, percent: cell.longTermLeft)
-        drawText(cell.fiveHourLeft.map(String.init) ?? "—", percentFont, label, x + width + 3, 1.5)
+        drawBar(x: x, y: 7.5, width: barWidth, height: 3.5, percent: cell.fiveHourLeft)
+        drawBar(x: x, y: 2.5, width: barWidth, height: 1.5, percent: cell.longTermLeft)
+        // The number column sits right of the bars, clear of the header, so both numbers fit stacked.
+        let numberX = x + barWidth + 3
+        drawText(cell.fiveHourLeft.map(String.init) ?? "—", percentFont, label, numberX, 5)
+        drawText(cell.longTermLeft.map(String.init) ?? "—", percentFont, label.withAlphaComponent(0.8), numberX, -1)
 
         context?.restoreGState()
     }
