@@ -38,5 +38,10 @@ pkill -x CodexBar || true
 while pgrep -x CodexBar >/dev/null; do sleep 0.1; done
 rm -rf /Applications/CodexBar.app
 cp -R "$APP" /Applications/
-open /Applications/CodexBar.app
+# LaunchServices can briefly still track the old copy and refuse with -600, so retry.
+for attempt in 1 2 3 4 5; do
+    open /Applications/CodexBar.app && break
+    [ "$attempt" = 5 ] && exit 1
+    sleep 1
+done
 echo "Installed and launched /Applications/CodexBar.app"
