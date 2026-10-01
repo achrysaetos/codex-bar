@@ -46,6 +46,8 @@ With more than one provider, each segment starts with a shorthand (`Cdx` Codex, 
 Cdx 13·30% (4h 25m) | Cld 64·80% (2h 10m) | Opc 100·100·75% (5h)
 ```
 
+A `*` after a provider's segment means it has spare weekly quota: more than 30% of the weekly quota left per whole day until the weekly reset, or any quota left with less than a day to go.
+
 Countdowns come from each provider's reported reset time, even at 100%. The exception is a five-hour window with exactly zero usage, which has not started and shows a steady `5h` instead of the provider's sliding "five hours from now". When a reset time passes, the window shows 100% with no countdown until the next check, at most two minutes later. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
 
 Open the menu for aligned rows per provider with every window, the time until it resets, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time. While anything is loading, **Refresh Now** reads **Refreshing…**:

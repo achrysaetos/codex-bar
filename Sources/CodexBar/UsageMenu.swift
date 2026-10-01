@@ -97,10 +97,20 @@ final class UsageMenu: NSObject {
             }
             let percentages = windows.map { $0.remainingPercent.map(String.init) ?? "—" }.joined(separator: "·") + "%"
             let units = fiveHour.kind.countdownUnits
-            guard let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now) else {
-                return percentages
-            }
-            return "\(percentages) (\(countdown))"
+            let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now)
+            return (countdown.map { "\(percentages) (\($0))" } ?? percentages) + (hasSpareWeeklyQuota(windows) ? "*" : "")
+        }
+
+        // More than 30% of the week's quota per remaining whole day is about twice an even pace.
+        // Under a day before the reset, anything left would otherwise go unused.
+        func hasSpareWeeklyQuota(_ windows: [QuotaWindow]) -> Bool {
+            guard
+                let weekly = windows.first(where: { $0.kind == .weekly }),
+                let left = weekly.remainingPercent, left > 0,
+                let resetsAt = weekly.resetsAt
+            else { return false }
+            let days = Int(resetsAt.timeIntervalSince(now) / 86_400)
+            return days == 0 || Double(left) / Double(days) > 30
         }
 
         let providers = providers.map { $0.current(at: now) }

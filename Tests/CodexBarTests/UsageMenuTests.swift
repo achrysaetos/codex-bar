@@ -137,7 +137,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     )
     let codex = ProviderStatus(provider: .codex, windows: [window(.fiveHour, 62, resetsIn: 1_620)])
 
-    #expect(title([codex, claude]) == "Cdx 62% (27m) | Cld 100·50% | stale")
+    #expect(title([codex, claude]) == "Cdx 62% (27m) | Cld 100·50%* | stale")
 }
 
 @Test @MainActor func statusTitleNamesAProviderThatFailedBeforeLoading() {
@@ -235,4 +235,19 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         .current(at: now).resetsAt == slidingReset)
     #expect(QuotaWindow(kind: .weekly, remainingPercent: 100, resetsAt: slidingReset, hasStarted: false)
         .current(at: now).resetsAt == slidingReset)
+}
+
+@Test @MainActor func titleStarsAProviderWithSpareWeeklyQuota() {
+    func star(weeklyLeft: Int, resetsIn seconds: TimeInterval) -> String {
+        title([ProviderStatus(provider: .codex, windows: [
+            window(.fiveHour, 50, resetsIn: 3_600),
+            window(.weekly, weeklyLeft, resetsIn: seconds),
+        ])])
+    }
+
+    #expect(star(weeklyLeft: 89, resetsIn: 17 * 3_600) == "50·89% (1h)*")
+    #expect(star(weeklyLeft: 70, resetsIn: 2 * 86_400 + 3 * 3_600) == "50·70% (1h)*")
+    #expect(star(weeklyLeft: 83, resetsIn: 5 * 86_400 + 18 * 3_600) == "50·83% (1h)")
+    #expect(star(weeklyLeft: 60, resetsIn: 2 * 86_400) == "50·60% (1h)")
+    #expect(star(weeklyLeft: 0, resetsIn: 17 * 3_600) == "50·0% (1h)")
 }
