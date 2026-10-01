@@ -251,3 +251,38 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(star(weeklyLeft: 60, resetsIn: 2 * 86_400) == "50·60% (1h)")
     #expect(star(weeklyLeft: 0, resetsIn: 17 * 3_600) == "50·0% (1h)")
 }
+
+@Test @MainActor func statusCellsCarryEachProvidersBarsAndCountdown() {
+    let claude = ProviderStatus(provider: .claude, windows: [
+        window(.fiveHour, 78, resetsIn: 7_200),
+        window(.weekly, 97, resetsIn: 6 * 86_400),
+    ], updatedAt: now)
+    let openCode = ProviderStatus(provider: .openCodeGo, windows: [
+        QuotaWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: nil, hasStarted: false),
+        window(.weekly, 100, resetsIn: 3 * 86_400 + 23 * 3_600),
+        window(.monthly, 75, resetsIn: 3 * 86_400),
+    ], updatedAt: now)
+    let codex = ProviderStatus(provider: .codex, failureMessage: "The Codex CLI is unavailable.")
+
+    let cells = UsageMenu.statusCells(providers: [claude, openCode, codex], formatter: ResetTimeFormatter(), now: now)
+
+    #expect(cells == [
+        StatusCell(name: "CLD", countdown: "2h", fiveHourLeft: 78, longTermLeft: 97, hasSpareWeeklyQuota: false, isDimmed: false),
+        StatusCell(name: "OPC", countdown: "5h", fiveHourLeft: 100, longTermLeft: 75, hasSpareWeeklyQuota: true, isDimmed: false),
+        StatusCell(name: "CDX", countdown: nil, fiveHourLeft: nil, longTermLeft: nil, hasSpareWeeklyQuota: false, isDimmed: true),
+    ])
+}
+
+@Test @MainActor func statusCellsDimStaleProvidersAndSkipLoadingOnes() {
+    let stale = ProviderStatus(
+        provider: .claude,
+        windows: [window(.fiveHour, 40, resetsIn: 3_600)],
+        updatedAt: now.addingTimeInterval(-16 * 60)
+    )
+    let loading = ProviderStatus(provider: .openCodeGo)
+
+    let cells = UsageMenu.statusCells(providers: [stale, loading], formatter: ResetTimeFormatter(), now: now)
+
+    #expect(cells.map(\.name) == ["CLD"])
+    #expect(cells.first?.isDimmed == true)
+}

@@ -34,19 +34,11 @@ An app opened from Finder does not inherit your terminal's PATH, so at launch Co
 
 For development, `./codex-bar` builds and runs the release executable in the foreground of the terminal.
 
-The menu-bar text shows the remaining quota in each provider's windows, five-hour first, then weekly, and for OpenCode monthly, followed by the countdown to the five-hour reset. With only Codex it reads:
+The menu bar shows a small gauge per provider: its shorthand (`CDX` Codex, `CLD` Claude, `OPC` OpenCode) and the countdown to its five-hour reset, over a thick bar for the five-hour quota left and a thin bar for the tightest longer window (weekly, or OpenCode's monthly when lower). The five-hour percentage sits beside the bars. A bar turns yellow below 30% and red below 15%, and a provider whose numbers are stale or failing is drawn dimmed.
 
-```text
-13·30% (4h 25m)
-```
+Until any provider has quota to draw, the menu bar shows text such as `Codex …`. The full text version, for example `Cdx 13·30% (4h 25m) | Cld 64·80% (2h 10m) | Opc 100·100·75% (5h)`, remains the item's accessibility title.
 
-With more than one provider, each segment starts with a shorthand (`Cdx` Codex, `Cld` Claude, `Opc` OpenCode):
-
-```text
-Cdx 13·30% (4h 25m) | Cld 64·80% (2h 10m) | Opc 100·100·75% (5h)
-```
-
-A `*` after a provider's segment means it has spare weekly quota: more than 30% of the weekly quota left per whole day until the weekly reset, or any quota left with less than a day to go.
+A `•` after a provider's countdown (`*` in the text title) means it has spare weekly quota: more than 30% of the weekly quota left per whole day until the weekly reset, or any quota left with less than a day to go.
 
 Countdowns come from each provider's reported reset time, even at 100%. The exception is a five-hour window with exactly zero usage, which has not started and shows a steady `5h` instead of the provider's sliding "five hours from now". When a reset time passes, the window shows 100% with no countdown until the next check, at most two minutes later. In the menu, five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days.
 

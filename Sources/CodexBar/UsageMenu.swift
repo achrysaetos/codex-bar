@@ -37,11 +37,12 @@ final class UsageMenu: NSObject {
         let now = Date()
         let providers = providers.map { $0.current(at: now) }
         let codexTokenUsage = providers.first { $0.provider == .codex }?.tokenUsage
-        statusItem.button?.title = Self.statusTitle(
-            providers: providers,
-            formatter: resetTimeFormatter,
-            now: now
-        )
+        let title = Self.statusTitle(providers: providers, formatter: resetTimeFormatter, now: now)
+        let cells = Self.statusCells(providers: providers, formatter: resetTimeFormatter, now: now)
+        // The text title stays as the accessibility title and is shown until any provider has quota to draw.
+        statusItem.button?.image = cells.isEmpty ? nil : StatusBarImage.image(for: cells)
+        statusItem.button?.title = cells.isEmpty ? title : ""
+        statusItem.button?.setAccessibilityTitle(title)
 
         let entries: [String?] = providers.flatMap { status in
             Self.sectionTitles(for: status, formatter: resetTimeFormatter, now: now).map(Optional.some) + [nil]
@@ -98,19 +99,8 @@ final class UsageMenu: NSObject {
             let percentages = windows.map { $0.remainingPercent.map(String.init) ?? "—" }.joined(separator: "·") + "%"
             let units = fiveHour.kind.countdownUnits
             let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now)
-            return (countdown.map { "\(percentages) (\($0))" } ?? percentages) + (hasSpareWeeklyQuota(windows) ? "*" : "")
-        }
-
-        // More than 30% of the week's quota per remaining whole day is about twice an even pace.
-        // Under a day before the reset, anything left would otherwise go unused.
-        func hasSpareWeeklyQuota(_ windows: [QuotaWindow]) -> Bool {
-            guard
-                let weekly = windows.first(where: { $0.kind == .weekly }),
-                let left = weekly.remainingPercent, left > 0,
-                let resetsAt = weekly.resetsAt
-            else { return false }
-            let days = Int(resetsAt.timeIntervalSince(now) / 86_400)
-            return days == 0 || Double(left) / Double(days) > 30
+            let star = hasSpareWeeklyQuota(windows, now: now) ? "*" : ""
+            return (countdown.map { "\(percentages) (\($0))" } ?? percentages) + star
         }
 
         let providers = providers.map { $0.current(at: now) }
@@ -132,6 +122,42 @@ final class UsageMenu: NSObject {
         if codex?.failureMessage != nil { return "Codex unavailable" }
         if codex?.windows != nil { return "Codex no quota" }
         return "Codex …"
+    }
+
+    /// One cell per provider with quota or a failure; providers still loading are left out.
+    static func statusCells(
+        providers: [ProviderStatus],
+        formatter: ResetTimeFormatter,
+        now: Date
+    ) -> [StatusCell] {
+        providers.map { $0.current(at: now) }.compactMap { status in
+            let windows = status.windows ?? []
+            guard !windows.isEmpty || status.failureMessage != nil else { return nil }
+            // Every reader lists the 5-hour window first; the thin bar shows the tightest longer window.
+            let fiveHour = windows.first
+            return StatusCell(
+                name: status.provider.shortName.uppercased(),
+                countdown: fiveHour.flatMap {
+                    formatter.countdownString(resetsAt: $0.resetsAt, units: $0.kind.countdownUnits, now: now)
+                },
+                fiveHourLeft: fiveHour?.remainingPercent,
+                longTermLeft: windows.dropFirst().compactMap(\.remainingPercent).min(),
+                hasSpareWeeklyQuota: hasSpareWeeklyQuota(windows, now: now),
+                isDimmed: status.windows == nil || status.isStale(at: now)
+            )
+        }
+    }
+
+    // More than 30% of the week's quota per remaining whole day is about twice an even pace.
+    // Under a day before the reset, anything left would otherwise go unused.
+    private static func hasSpareWeeklyQuota(_ windows: [QuotaWindow], now: Date) -> Bool {
+        guard
+            let weekly = windows.first(where: { $0.kind == .weekly }),
+            let left = weekly.remainingPercent, left > 0,
+            let resetsAt = weekly.resetsAt
+        else { return false }
+        let days = Int(resetsAt.timeIntervalSince(now) / 86_400)
+        return days == 0 || Double(left) / Double(days) > 30
     }
 
     /// Rows are tab-separated columns: provider (first row only), label, value, countdown.
