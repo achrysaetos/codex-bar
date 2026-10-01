@@ -345,6 +345,38 @@ import Testing
         #expect(try runCount() == 3)
     }
 
+    // OpenCode's locations are the database files themselves, and a reused URL caches its modification date.
+    @Test func ccusageRerunsWhenALogFileLocationChanges() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let database = directory.appendingPathComponent("opencode.db")
+        try Data("one".utf8).write(to: database)
+        let runs = directory.appendingPathComponent("runs")
+
+        let reader = CCUsageReader(
+            logLocations: [database],
+            executableURL: URL(fileURLWithPath: "/bin/sh"),
+            arguments: [
+                "-c",
+                #"echo run >> "$1"; printf '{"daily":[{"date":"2026-08-25","totalTokens":5}]}'"#,
+                "ccusage-test",
+                runs.path,
+            ],
+            now: { testDate(year: 2026, month: 8, day: 25) },
+            timeout: 1
+        )
+        func runCount() throws -> Int {
+            try String(contentsOf: runs, encoding: .utf8).split(separator: "\n").count
+        }
+
+        _ = await read(using: reader)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: database.path)
+        _ = await read(using: reader)
+        #expect(try runCount() == 2)
+    }
+
     @Test func providerLogLocationsFollowEachToolsDataDirectory() {
         let home = "/Users/me"
 

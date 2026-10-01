@@ -55,6 +55,9 @@ struct LogFingerprint: Equatable, Sendable {
         var newest = Date.distantPast
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         func include(_ url: URL) {
+            // A URL caches resource values until its run loop turns, and the ccusage queue has none.
+            var url = url
+            url.removeAllCachedResourceValues()
             guard
                 let values = try? url.resourceValues(forKeys: Set(keys)),
                 values.isRegularFile == true
