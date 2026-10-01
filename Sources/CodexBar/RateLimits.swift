@@ -87,7 +87,6 @@ struct RateLimitSnapshot: Codable, Equatable, Sendable {
 enum CountdownUnits: Sendable {
     case hoursMinutes
     case daysHours
-    case weeksDays
 }
 
 struct ResetTimeFormatter: Sendable {
@@ -114,14 +113,12 @@ struct ResetTimeFormatter: Sendable {
     func countdownString(resetsAt: Date?, units: CountdownUnits, now: Date = Date()) -> String? {
         guard let resetsAt else { return nil }
         let minutes = Int(ceil(max(0, resetsAt.timeIntervalSince(now)) / 60))
-        let hour = 60, day = 24 * 60, week = 7 * 24 * 60
+        let hour = 60, day = 24 * 60
         switch units {
         case .hoursMinutes:
             return "\(minutes / hour)h \(minutes % hour)m"
         case .daysHours:
             return "\(minutes / day)d \(minutes % day / hour)h"
-        case .weeksDays:
-            return "\(minutes / week)w \(minutes % week / day)d"
         }
     }
 }

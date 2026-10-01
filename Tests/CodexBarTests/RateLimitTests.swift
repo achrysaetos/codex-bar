@@ -59,7 +59,5 @@ import Testing
     #expect(countdown(511_200, .daysHours) == "5d 22h")
     #expect(countdown(86_400, .daysHours) == "1d 0h")
     #expect(countdown(39_600, .daysHours) == "0d 11h")
-    #expect(countdown(1_468_800, .weeksDays) == "2w 3d")
-    #expect(countdown(604_800, .weeksDays) == "1w 0d")
-    #expect(countdown(273_600, .weeksDays) == "0w 3d")
+    #expect(countdown(1_468_800, .daysHours) == "17d 0h")
 }

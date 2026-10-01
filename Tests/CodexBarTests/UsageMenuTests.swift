@@ -175,7 +175,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(UsageMenu.sectionTitles(for: openCode, formatter: formatter, now: now, locale: posix) == [
         "OpenCode\t5-hour\t100% left",
         "\tWeekly\t61% left\t0d 11h",
-        "\tMonthly\t75% left\t2w 3d",
+        "\tMonthly\t75% left\t17d 0h",
         "\tUnavailable",
     ])
 }

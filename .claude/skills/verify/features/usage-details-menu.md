@@ -1,6 +1,6 @@
 # Usage details menu
 
-Opening the status item shows one group of rows per provider, separated by lines. Each row has aligned columns: the provider name (first row of the group only), the window, the percentage left, and a countdown to its reset in the window's units (hours and minutes for 5-hour, days and hours for weekly, weeks and days for monthly). The last row of each group is the token summary, indented under the window names with no label. The only extra line is a failure note.
+Opening the status item shows one group of rows per provider, separated by lines. Each row has aligned columns: the provider name (first row of the group only), the window, the percentage left, and a countdown to its reset in the window's units (hours and minutes for 5-hour, days and hours for weekly and monthly). The last row of each group is the token summary, indented under the window names with no label. The only extra line is a failure note.
 
 ## Sub-features
 

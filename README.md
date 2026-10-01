@@ -40,7 +40,7 @@ Until any provider has quota to draw, the menu bar shows text such as `Codex …
 
 A `•` after a provider's countdown (`*` in the text title) means it has spare weekly quota: more than 30% of the weekly quota left per whole day until the weekly reset, or any quota left with less than a day to go.
 
-Countdowns come from each provider's reported reset time, even at 100%. The exception is a five-hour window with exactly zero usage, which has not started and shows a steady `5h` instead of the provider's sliding "five hours from now". When a reset time passes, the window shows 100% with no countdown until the next check, at most two minutes later. Five-hour windows count down in hours and minutes, weekly windows in days and hours, and monthly windows in weeks and days, always showing both units, such as `4h 0m` or `0w 3d`.
+Countdowns come from each provider's reported reset time, even at 100%. The exception is a five-hour window with exactly zero usage, which has not started and shows a steady `5h` instead of the provider's sliding "five hours from now". When a reset time passes, the window shows 100% with no countdown until the next check, at most two minutes later. Five-hour windows count down in hours and minutes, weekly and monthly windows in days and hours, always showing both units, such as `4h 0m` or `17d 0h`.
 
 Open the menu for aligned rows per provider with every window, the time until it resets, that provider's rolling token usage, any failure, and **Refresh Now** with the last update time. While anything is loading, **Refresh Now** reads **Refreshing…**:
 

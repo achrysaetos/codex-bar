@@ -5,7 +5,7 @@ When Claude Code or OpenCode Go has a saved login on this Mac, the menu adds a s
 ## Sub-features
 
 - `claude-section` shows `Claude`, then `5-hour` and `Weekly` lines with percent left and a countdown to reset.
-- `go-section` shows `OpenCode`, then `5-hour`, `Weekly`, and `Monthly` lines. The monthly countdown is in weeks and days. Every window has a countdown, even at 100%.
+- `go-section` shows `OpenCode`, then `5-hour`, `Weekly`, and `Monthly` lines. The monthly countdown is in days and hours. Every window has a countdown, even at 100%.
 - `provider-failure` keeps the last windows and adds the failure line, such as `The saved Claude Code login expired. Run claude in a terminal to refresh it.`
 - `provider-rate-limit` keeps the last windows with no failure line and skips that provider for five minutes. Before any data has loaded it shows `Claude is rate-limiting usage checks. Retrying in 5 minutes.`
 - `provider-absent` shows no section for a provider without a saved login.

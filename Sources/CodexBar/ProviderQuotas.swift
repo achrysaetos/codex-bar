@@ -62,8 +62,7 @@ struct QuotaWindow: Equatable, Sendable {
         var countdownUnits: CountdownUnits {
             switch self {
             case .fiveHour, .primary: .hoursMinutes
-            case .weekly, .secondary: .daysHours
-            case .monthly: .weeksDays
+            case .weekly, .monthly, .secondary: .daysHours
             }
         }
     }
