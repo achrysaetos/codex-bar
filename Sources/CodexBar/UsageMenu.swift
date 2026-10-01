@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 
 @MainActor
 final class UsageMenu: NSObject {
@@ -9,7 +8,6 @@ final class UsageMenu: NSObject {
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
     private let refreshItem: NSMenuItem
-    private let loginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
     private let quitItem: NSMenuItem
     private var renderedSeparatorLayout: [Bool] = []
 
@@ -27,8 +25,6 @@ final class UsageMenu: NSObject {
         menu.autoenablesItems = false
         refreshItem.action = #selector(refresh)
         refreshItem.target = self
-        loginItem.action = #selector(toggleLogin)
-        loginItem.target = self
         quitItem.action = #selector(quit)
         quitItem.target = self
         statusItem.menu = menu
@@ -57,7 +53,6 @@ final class UsageMenu: NSObject {
                 menu.addItem(entry == nil ? .separator() : Self.informationalItem())
             }
             menu.addItem(refreshItem)
-            menu.addItem(loginItem)
             menu.addItem(quitItem)
             renderedSeparatorLayout = separatorLayout
         }
@@ -79,7 +74,6 @@ final class UsageMenu: NSObject {
             isRefreshing: isRefreshing
         )
         refreshItem.isEnabled = !isRefreshing
-        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
 
         let accessibilityDescription = Self.spokenStatus(
             providers: providers,
@@ -307,12 +301,6 @@ final class UsageMenu: NSObject {
 
     @objc private func refresh() {
         refreshAction()
-    }
-
-    @objc private func toggleLogin() {
-        let service = SMAppService.mainApp
-        try? service.status == .enabled ? service.unregister() : service.register()
-        loginItem.state = service.status == .enabled ? .on : .off
     }
 
     @objc private func quit() {
