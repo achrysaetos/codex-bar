@@ -32,3 +32,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign - "$APP"
 echo "Built $PWD/$APP"
+
+# `open` only reactivates a running copy, so quit it before launching the new build.
+pkill -x CodexBar || true
+while pgrep -x CodexBar >/dev/null; do sleep 0.1; done
+rm -rf /Applications/CodexBar.app
+cp -R "$APP" /Applications/
+open /Applications/CodexBar.app
+echo "Installed and launched /Applications/CodexBar.app"
