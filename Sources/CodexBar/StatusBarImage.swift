@@ -7,7 +7,7 @@ struct StatusCell: Equatable {
     let countdown: String?
     let fiveHourLeft: Int?
     let longTermLeft: Int?
-    let hasSpareWeeklyQuota: Bool
+    let hasSpareQuota: Bool
     let isDimmed: Bool
 }
 
@@ -38,7 +38,7 @@ enum StatusBarImage {
     private static func headerWidth(_ cell: StatusCell) -> CGFloat {
         textWidth(cell.name + " ", nameFont)
             + textWidth(cell.countdown ?? "", countdownFont)
-            + (cell.hasSpareWeeklyQuota ? 7 : 0)
+            + (cell.hasSpareQuota ? 7 : 0)
     }
 
     private static func draw(_ cell: StatusCell, at x: CGFloat, barWidth: CGFloat) {
@@ -52,7 +52,7 @@ enum StatusBarImage {
         if let countdown = cell.countdown {
             drawText(countdown, countdownFont, label, countdownX, 11.5)
         }
-        if cell.hasSpareWeeklyQuota {
+        if cell.hasSpareQuota {
             drawText("•", countdownFont, label, countdownX + textWidth(cell.countdown ?? "", countdownFont) + 1.5, 11.5)
         }
 

@@ -37,7 +37,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (0h 27m) | Cld 80·20% (2h 0m) | Opc 100·88·75%")
+    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (0h 27m) | Cld 80·20% (2h 0m) | Opc 100·88·75%*")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -252,6 +252,21 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(star(weeklyLeft: 0, resetsIn: 17 * 3_600) == "50·0% (1h 0m)")
 }
 
+@Test @MainActor func titleStarsAProviderWithSpareMonthlyQuota() {
+    func star(weeklyLeft: Int, monthlyLeft: Int, monthlyResetsIn seconds: TimeInterval) -> String {
+        title([ProviderStatus(provider: .openCodeGo, windows: [
+            window(.fiveHour, 50, resetsIn: 3_600),
+            window(.weekly, weeklyLeft, resetsIn: 6 * 86_400),
+            window(.monthly, monthlyLeft, resetsIn: seconds),
+        ])])
+    }
+
+    // Spare monthly quota alone earns the mark: more than 7% per whole day left, or any under a day out.
+    #expect(star(weeklyLeft: 90, monthlyLeft: 80, monthlyResetsIn: 10 * 86_400) == "50·90·80% (1h 0m)*")
+    #expect(star(weeklyLeft: 90, monthlyLeft: 5, monthlyResetsIn: 17 * 3_600) == "50·90·5% (1h 0m)*")
+    #expect(star(weeklyLeft: 90, monthlyLeft: 70, monthlyResetsIn: 10 * 86_400) == "50·90·70% (1h 0m)")
+}
+
 @Test @MainActor func statusCellsCarryEachProvidersBarsAndCountdown() {
     let claude = ProviderStatus(provider: .claude, windows: [
         window(.fiveHour, 78, resetsIn: 7_200),
@@ -267,9 +282,9 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     let cells = UsageMenu.statusCells(providers: [claude, openCode, codex], formatter: ResetTimeFormatter(), now: now)
 
     #expect(cells == [
-        StatusCell(name: "CLD", countdown: "2h 0m", fiveHourLeft: 78, longTermLeft: 97, hasSpareWeeklyQuota: false, isDimmed: false),
-        StatusCell(name: "OPC", countdown: "5h 0m", fiveHourLeft: 100, longTermLeft: 75, hasSpareWeeklyQuota: true, isDimmed: false),
-        StatusCell(name: "CDX", countdown: nil, fiveHourLeft: nil, longTermLeft: nil, hasSpareWeeklyQuota: false, isDimmed: true),
+        StatusCell(name: "CLD", countdown: "2h 0m", fiveHourLeft: 78, longTermLeft: 97, hasSpareQuota: false, isDimmed: false),
+        StatusCell(name: "OPC", countdown: "5h 0m", fiveHourLeft: 100, longTermLeft: 75, hasSpareQuota: true, isDimmed: false),
+        StatusCell(name: "CDX", countdown: nil, fiveHourLeft: nil, longTermLeft: nil, hasSpareQuota: false, isDimmed: true),
     ])
 }
 

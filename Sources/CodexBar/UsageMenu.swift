@@ -99,7 +99,7 @@ final class UsageMenu: NSObject {
             let percentages = windows.map { $0.remainingPercent.map(String.init) ?? "—" }.joined(separator: "·") + "%"
             let units = fiveHour.kind.countdownUnits
             let countdown = formatter.countdownString(resetsAt: fiveHour.resetsAt, units: units, now: now)
-            let star = hasSpareWeeklyQuota(windows, now: now) ? "*" : ""
+            let star = hasSpareQuota(windows, now: now) ? "*" : ""
             return (countdown.map { "\(percentages) (\($0))" } ?? percentages) + star
         }
 
@@ -142,22 +142,26 @@ final class UsageMenu: NSObject {
                 },
                 fiveHourLeft: fiveHour?.remainingPercent,
                 longTermLeft: windows.dropFirst().compactMap(\.remainingPercent).min(),
-                hasSpareWeeklyQuota: hasSpareWeeklyQuota(windows, now: now),
+                hasSpareQuota: hasSpareQuota(windows, now: now),
                 isDimmed: status.windows == nil || status.isStale(at: now)
             )
         }
     }
 
-    // More than 30% of the week's quota per remaining whole day is about twice an even pace.
+    // More than 30% of the week's quota (7% of the month's) per remaining whole day is about twice an even pace.
     // Under a day before the reset, anything left would otherwise go unused.
-    private static func hasSpareWeeklyQuota(_ windows: [QuotaWindow], now: Date) -> Bool {
-        guard
-            let weekly = windows.first(where: { $0.kind == .weekly }),
-            let left = weekly.remainingPercent, left > 0,
-            let resetsAt = weekly.resetsAt
-        else { return false }
-        let days = Int(resetsAt.timeIntervalSince(now) / 86_400)
-        return days == 0 || Double(left) / Double(days) > 30
+    private static func hasSpareQuota(_ windows: [QuotaWindow], now: Date) -> Bool {
+        windows.contains { window in
+            let dailyThreshold: Double
+            switch window.kind {
+            case .weekly: dailyThreshold = 30
+            case .monthly: dailyThreshold = 7
+            default: return false
+            }
+            guard let left = window.remainingPercent, left > 0, let resetsAt = window.resetsAt else { return false }
+            let days = Int(resetsAt.timeIntervalSince(now) / 86_400)
+            return days == 0 || Double(left) / Double(days) > dailyThreshold
+        }
     }
 
     /// Rows are tab-separated columns: provider (first row only), label, value, countdown.
