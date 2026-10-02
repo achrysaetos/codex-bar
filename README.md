@@ -38,7 +38,7 @@ The menu bar shows a small gauge per provider: its shorthand (`CDX` Codex, `CLD`
 
 Until any provider has quota to draw, the menu bar shows text such as `Codex …`. The full text version, for example `Cdx 13·30% (4h 25m) | Cld 64·80% (2h 10m) | Opc 100·100·75% (5h 0m)`, remains the item's accessibility title.
 
-A `•` after a provider's countdown (`*` in the text title) means it has spare weekly or monthly quota: more than 30% of the weekly quota (7% of the monthly quota) left per whole day until that window resets, or any quota left with less than a day to go.
+A `•` after a provider's countdown (`*` in the text title) means it has spare weekly or monthly quota: more than 30% of that window's quota left per whole day until it resets, or any quota left with less than a day to go.
 
 Countdowns come from each provider's reported reset time, even at 100%. The exception is a five-hour window with exactly zero usage, which has not started and shows a steady `5h` instead of the provider's sliding "five hours from now". When a reset time passes, the window shows 100% with no countdown until the next check, at most two minutes later. Five-hour windows count down in hours and minutes, weekly and monthly windows in days and hours, always showing both units, such as `4h 0m` or `17d 0h`.
 

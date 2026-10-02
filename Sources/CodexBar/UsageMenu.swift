@@ -148,19 +148,17 @@ final class UsageMenu: NSObject {
         }
     }
 
-    // More than 30% of the week's quota (7% of the month's) per remaining whole day is about twice an even pace.
+    // More than 30% of a weekly or monthly window's quota per remaining whole day is more than you'd likely use.
     // Under a day before the reset, anything left would otherwise go unused.
     private static func hasSpareQuota(_ windows: [QuotaWindow], now: Date) -> Bool {
         windows.contains { window in
-            let dailyThreshold: Double
-            switch window.kind {
-            case .weekly: dailyThreshold = 30
-            case .monthly: dailyThreshold = 7
-            default: return false
-            }
-            guard let left = window.remainingPercent, left > 0, let resetsAt = window.resetsAt else { return false }
+            guard
+                window.kind == .weekly || window.kind == .monthly,
+                let left = window.remainingPercent, left > 0,
+                let resetsAt = window.resetsAt
+            else { return false }
             let days = Int(resetsAt.timeIntervalSince(now) / 86_400)
-            return days == 0 || Double(left) / Double(days) > dailyThreshold
+            return days == 0 || Double(left) / Double(days) > 30
         }
     }
 

@@ -37,7 +37,7 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         window(.monthly, 75, resetsIn: 259_200),
     ])
 
-    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (0h 27m) | Cld 80·20% (2h 0m) | Opc 100·88·75%*")
+    #expect(title([codex, claude, openCodeGo]) == "Cdx 62·86% (0h 27m) | Cld 80·20% (2h 0m) | Opc 100·88·75%")
 }
 
 @Test @MainActor func statusTitleMarksStaleDataAndNamesUnavailableProviders() {
@@ -261,8 +261,8 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
         ])])
     }
 
-    // Spare monthly quota alone earns the mark: more than 7% per whole day left, or any under a day out.
-    #expect(star(weeklyLeft: 90, monthlyLeft: 80, monthlyResetsIn: 10 * 86_400) == "50·90·80% (1h 0m)*")
+    // Spare monthly quota alone earns the mark, under the same rule as weekly.
+    #expect(star(weeklyLeft: 90, monthlyLeft: 70, monthlyResetsIn: 2 * 86_400 + 3 * 3_600) == "50·90·70% (1h 0m)*")
     #expect(star(weeklyLeft: 90, monthlyLeft: 5, monthlyResetsIn: 17 * 3_600) == "50·90·5% (1h 0m)*")
     #expect(star(weeklyLeft: 90, monthlyLeft: 70, monthlyResetsIn: 10 * 86_400) == "50·90·70% (1h 0m)")
 }
