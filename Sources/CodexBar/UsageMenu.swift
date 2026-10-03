@@ -135,14 +135,19 @@ final class UsageMenu: NSObject {
             guard !windows.isEmpty || status.failureMessage != nil else { return nil }
             // Every reader lists the 5-hour window first; the thin bar shows the tightest longer window.
             let fiveHour = windows.first
+            let longTerm = windows.dropFirst().filter { $0.remainingPercent != nil }
+                .min { $0.remainingPercent ?? 0 < $1.remainingPercent ?? 0 }
             return StatusCell(
                 name: status.provider.shortName.uppercased(),
                 countdown: fiveHour.flatMap {
                     formatter.countdownString(resetsAt: $0.resetsAt, units: $0.kind.countdownUnits, now: now)
                 },
                 fiveHourLeft: fiveHour?.remainingPercent,
-                longTermLeft: windows.dropFirst().compactMap(\.remainingPercent).min(),
-                hasSpareQuota: hasSpareQuota(windows, now: now),
+                longTermLeft: longTerm?.remainingPercent,
+                longTermPace: longTerm.flatMap { window in
+                    guard let resetsAt = window.resetsAt, let length = window.kind.length else { return nil }
+                    return min(1, max(0, resetsAt.timeIntervalSince(now) / length))
+                },
                 isDimmed: status.windows == nil || status.isStale(at: now)
             )
         }

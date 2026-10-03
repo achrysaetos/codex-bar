@@ -1,13 +1,14 @@
 import AppKit
 
 /// One provider in the menu-bar image: a name and 5-hour countdown over a thick 5-hour bar and
-/// a thin bar for the tightest longer window, each with its percentage beside it.
+/// a thin bar for the tightest longer window, each with its percentage beside it. A tick on the thin bar
+/// marks an even pace: the share of that window still to come.
 struct StatusCell: Equatable {
     let name: String
     let countdown: String?
     let fiveHourLeft: Int?
     let longTermLeft: Int?
-    let hasSpareQuota: Bool
+    let longTermPace: Double?
     let isDimmed: Bool
 }
 
@@ -38,7 +39,6 @@ enum StatusBarImage {
     private static func headerWidth(_ cell: StatusCell) -> CGFloat {
         textWidth(cell.name + " ", nameFont)
             + textWidth(cell.countdown ?? "", countdownFont)
-            + (cell.hasSpareQuota ? 7 : 0)
     }
 
     private static func draw(_ cell: StatusCell, at x: CGFloat, barWidth: CGFloat) {
@@ -52,12 +52,14 @@ enum StatusBarImage {
         if let countdown = cell.countdown {
             drawText(countdown, countdownFont, label, countdownX, 11.5)
         }
-        if cell.hasSpareQuota {
-            drawText("•", countdownFont, label, countdownX + textWidth(cell.countdown ?? "", countdownFont) + 1.5, 11.5)
-        }
 
         drawBar(x: x, y: 7.75, width: barWidth, height: 3, percent: cell.fiveHourLeft)
         drawBar(x: x, y: 2.25, width: barWidth, height: 2, percent: cell.longTermLeft)
+        if let pace = cell.longTermPace {
+            // It overhangs the thin bar so it stays visible over the fill; fill past it is spare quota.
+            label.setFill()
+            CGRect(x: x + (barWidth - 1) * pace, y: 0.75, width: 1, height: 5).fill()
+        }
         // The number column sits right of the bars, clear of the header, so both numbers fit stacked.
         let numberX = x + barWidth + 3
         drawText(cell.fiveHourLeft.map(String.init) ?? "—", percentFont, label, numberX, 5)

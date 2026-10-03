@@ -282,9 +282,10 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     let cells = UsageMenu.statusCells(providers: [claude, openCode, codex], formatter: ResetTimeFormatter(), now: now)
 
     #expect(cells == [
-        StatusCell(name: "CLD", countdown: "2h 0m", fiveHourLeft: 78, longTermLeft: 97, hasSpareQuota: false, isDimmed: false),
-        StatusCell(name: "OPC", countdown: "5h 0m", fiveHourLeft: 100, longTermLeft: 75, hasSpareQuota: true, isDimmed: false),
-        StatusCell(name: "CDX", countdown: nil, fiveHourLeft: nil, longTermLeft: nil, hasSpareQuota: false, isDimmed: true),
+        // The pace is the share of the thin bar's window still to come: OpenCode's monthly, the tighter one.
+        StatusCell(name: "CLD", countdown: "2h 0m", fiveHourLeft: 78, longTermLeft: 97, longTermPace: 6.0 / 7, isDimmed: false),
+        StatusCell(name: "OPC", countdown: "5h 0m", fiveHourLeft: 100, longTermLeft: 75, longTermPace: 0.1, isDimmed: false),
+        StatusCell(name: "CDX", countdown: nil, fiveHourLeft: nil, longTermLeft: nil, longTermPace: nil, isDimmed: true),
     ])
 }
 

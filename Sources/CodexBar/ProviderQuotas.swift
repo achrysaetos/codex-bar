@@ -65,6 +65,15 @@ struct QuotaWindow: Equatable, Sendable {
             case .weekly, .monthly, .secondary: .daysHours
             }
         }
+
+        /// Monthly is taken as 30 days; OpenCode reports only when it resets, not how long it lasts.
+        var length: TimeInterval? {
+            switch self {
+            case .weekly: 7 * 86_400
+            case .monthly: 30 * 86_400
+            case .fiveHour, .primary, .secondary: nil
+            }
+        }
     }
 
     let kind: Kind
