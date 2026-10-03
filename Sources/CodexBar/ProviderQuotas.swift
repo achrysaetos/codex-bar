@@ -161,21 +161,44 @@ enum QuotaFetchResult: Equatable, Sendable {
 
 /// Keeps the Claude Code login in memory, so the keychain is read only when the login expires or a request fails.
 actor ClaudeQuotaReader {
+    /// One retry on the next poll covers a network that's still down after wake; a login that fails twice
+    /// is treated as dead, so it doesn't start Claude Code on every poll.
+    static let renewalAttempts = 2
+
     private let readKeychain: @Sendable () async -> ClaudeQuota.KeychainRead
     private let requestUsage: @Sendable (String) async -> QuotaFetchResult
+    private let renewLogin: @Sendable () async -> Void
     private var login: (token: String, expiresAt: Date?)?
+    private var failedRenewals = 0
 
     init(
         readKeychain: @escaping @Sendable () async -> ClaudeQuota.KeychainRead = { await ClaudeQuota.readKeychain() },
-        requestUsage: @escaping @Sendable (String) async -> QuotaFetchResult = { await ClaudeQuota.requestUsage(token: $0) }
+        requestUsage: @escaping @Sendable (String) async -> QuotaFetchResult = { await ClaudeQuota.requestUsage(token: $0) },
+        renewLogin: @escaping @Sendable () async -> Void = { await ClaudeQuota.renewLogin() }
     ) {
         self.readKeychain = readKeychain
         self.requestUsage = requestUsage
+        self.renewLogin = renewLogin
     }
 
     func fetch(now: Date = Date()) async -> QuotaFetchResult {
         if login == nil || login?.expiresAt.map({ $0 <= now }) == true {
             login = nil
+            if let problem = await loadLogin(now: now) { return problem }
+        }
+        guard let token = login?.token else { return .notConfigured }
+        let result = await requestUsage(token)
+        if case .failure = result {
+            login = nil
+        }
+        return result
+    }
+
+    /// Claude Code renews an expired login itself and rewrites the keychain item; Codex Bar only ever reads it,
+    /// because Claude Code rotates the refresh token and a second writer could sign it out.
+    private func loadLogin(now: Date) async -> QuotaFetchResult? {
+        var mayRenew = failedRenewals < Self.renewalAttempts
+        while true {
             switch await readKeychain() {
             case .missing:
                 return .notConfigured
@@ -185,19 +208,22 @@ actor ClaudeQuotaReader {
                 switch ClaudeQuota.credential(from: data, now: now) {
                 case let .token(token, expiresAt):
                     login = (token, expiresAt)
+                    failedRenewals = 0
+                    return nil
                 case .expired:
-                    return .failure("The saved Claude Code login expired. Run claude in a terminal to refresh it.")
+                    guard mayRenew else {
+                        return .failure(failedRenewals < Self.renewalAttempts
+                            ? "The saved Claude Code login expired and Codex Bar could not renew it yet. It will try again shortly."
+                            : "The saved Claude Code login expired and could not be renewed. Run claude in a terminal to sign in again.")
+                    }
+                    mayRenew = false
+                    failedRenewals += 1
+                    await renewLogin()
                 case .unrecognized:
                     return .failure("Codex Bar did not recognize the saved Claude Code login.")
                 }
             }
         }
-        guard let token = login?.token else { return .notConfigured }
-        let result = await requestUsage(token)
-        if case .failure = result {
-            login = nil
-        }
-        return result
     }
 }
 
@@ -254,6 +280,18 @@ enum ClaudeQuota {
                 )
             }
         }
+    }
+
+    /// `/usage` needs a valid login, so Claude Code renews an expired one first. It makes no model request,
+    /// so it costs nothing and doesn't start a usage window.
+    static func renewLogin() async {
+        log("asking Claude Code to renew its expired login")
+        let result = await runProcess(
+            URL(fileURLWithPath: "/usr/bin/env"),
+            arguments: ["claude", "-p", "/usage", "--no-session-persistence"],
+            timeout: 60
+        )
+        log("claude exited with \(result.map { String($0.status) } ?? "no status")")
     }
 
     enum KeychainRead: Sendable {

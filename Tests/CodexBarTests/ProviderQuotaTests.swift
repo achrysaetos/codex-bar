@@ -115,7 +115,8 @@ import Testing
     let login = Data(#"{"claudeAiOauth":{"accessToken":"token","expiresAt":1790000600000}}"#.utf8)
     let reader = ClaudeQuotaReader(
         readKeychain: { keychainReads.increment(); return .found(login) },
-        requestUsage: { _ in responses.next() }
+        requestUsage: { _ in responses.next() },
+        renewLogin: {}
     )
     let now = Date(timeIntervalSince1970: 1_790_000_000)
 
@@ -127,14 +128,90 @@ import Testing
     _ = await reader.fetch(now: now.addingTimeInterval(180))
     #expect(keychainReads.value == 2)
 
+    // The expired login is read, then read again after asking Claude Code to renew it.
     _ = await reader.fetch(now: expiresAt)
-    #expect(keychainReads.value == 3)
+    #expect(keychainReads.value == 4)
 }
 
 @Test func claudeReaderReportsAMissingLoginAsNotConfigured() async {
     let reader = ClaudeQuotaReader(readKeychain: { .missing }, requestUsage: { _ in .windows([]) })
 
     #expect(await reader.fetch(now: Date()) == .notConfigured)
+}
+
+@Test func claudeReaderAsksClaudeCodeToRenewAnExpiredLogin() async {
+    let keychain = RenewableKeychain(renews: true)
+    let reader = ClaudeQuotaReader(
+        readKeychain: { keychain.read() },
+        requestUsage: { _ in .windows([]) },
+        renewLogin: { keychain.renew() }
+    )
+
+    #expect(await reader.fetch(now: RenewableKeychain.now) == .windows([]))
+    #expect(keychain.renewals == 1)
+}
+
+@Test func claudeReaderRetriesAFailedRenewalOnceThenWaitsForASignIn() async {
+    let keychain = RenewableKeychain(renews: false)
+    let reader = ClaudeQuotaReader(
+        readKeychain: { keychain.read() },
+        requestUsage: { _ in .windows([]) },
+        renewLogin: { keychain.renew() }
+    )
+    let now = RenewableKeychain.now
+
+    guard case .failure = await reader.fetch(now: now) else {
+        Issue.record("an unrenewed login should report a failure")
+        return
+    }
+    _ = await reader.fetch(now: now.addingTimeInterval(120))
+    _ = await reader.fetch(now: now.addingTimeInterval(240))
+    // One try when the expiry is seen, one retry on the next poll, then nothing until a sign-in.
+    #expect(keychain.renewals == 2)
+
+    // Signing in from a terminal brings a valid login back, and the next expiry gets its own attempts.
+    keychain.signIn(until: now.addingTimeInterval(3600))
+    #expect(await reader.fetch(now: now.addingTimeInterval(360)) == .windows([]))
+    keychain.renewsFromNowOn()
+    keychain.signIn(until: now.addingTimeInterval(-60))
+    #expect(await reader.fetch(now: now.addingTimeInterval(3700)) == .windows([]))
+    #expect(keychain.renewals == 3)
+}
+
+/// A keychain whose login starts expired and turns valid when renewed, if renewing works.
+private final class RenewableKeychain: @unchecked Sendable {
+    static let now = Date(timeIntervalSince1970: 1_790_000_000)
+
+    private let lock = NSLock()
+    private var renews: Bool
+    private var expiresAt = RenewableKeychain.now.addingTimeInterval(-60)
+    private var count = 0
+
+    init(renews: Bool) {
+        self.renews = renews
+    }
+
+    var renewals: Int { lock.withLock { count } }
+
+    func read() -> ClaudeQuota.KeychainRead {
+        let millis = Int(lock.withLock { expiresAt }.timeIntervalSince1970 * 1000)
+        return .found(Data(#"{"claudeAiOauth":{"accessToken":"token","expiresAt":\#(millis)}}"#.utf8))
+    }
+
+    func renew() {
+        lock.withLock {
+            count += 1
+            if renews { expiresAt = RenewableKeychain.now.addingTimeInterval(7200) }
+        }
+    }
+
+    func signIn(until date: Date) {
+        lock.withLock { expiresAt = date }
+    }
+
+    func renewsFromNowOn() {
+        lock.withLock { renews = true }
+    }
 }
 
 private final class Counter: @unchecked Sendable {
