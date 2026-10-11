@@ -16,15 +16,15 @@ struct StatusCell: Equatable {
 enum StatusBarImage {
     private static let height: CGFloat = 22
     private static let gap: CGFloat = 9
-    private static let minimumBarWidth: CGFloat = 34
     private static let nameFont = NSFont.systemFont(ofSize: 7, weight: .semibold)
     private static let countdownFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
     private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
+    /// Sized for the widest name and countdown any provider can show, so the bars never change length.
+    private static let barWidth = Provider.allCases.map { textWidth($0.shortName.uppercased() + " ", nameFont) }.max()!
+        + max(textWidth("0h 00m", countdownFont), textWidth("0d 00h", countdownFont))
 
     /// Drawn on demand, so label colors follow the menu bar's current appearance.
     static func image(for cells: [StatusCell]) -> NSImage {
-        // Every provider shares one bar length, wide enough for the longest name and countdown.
-        let barWidth = cells.map(headerWidth).reduce(minimumBarWidth, max)
         let cellWidth = barWidth + 3 + textWidth("100", percentFont)
         let count = CGFloat(cells.count)
         let size = NSSize(width: cellWidth * count + gap * max(0, count - 1), height: height)
@@ -34,11 +34,6 @@ enum StatusBarImage {
             }
             return true
         }
-    }
-
-    private static func headerWidth(_ cell: StatusCell) -> CGFloat {
-        textWidth(cell.name + " ", nameFont)
-            + textWidth(cell.countdown ?? "", countdownFont)
     }
 
     private static func draw(_ cell: StatusCell, at x: CGFloat, barWidth: CGFloat) {

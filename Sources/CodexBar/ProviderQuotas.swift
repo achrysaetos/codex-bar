@@ -1,6 +1,6 @@
 import Foundation
 
-enum Provider: String, Sendable {
+enum Provider: String, CaseIterable, Sendable {
     case codex = "Codex"
     case claude = "Claude"
     case openCodeGo = "OpenCode"

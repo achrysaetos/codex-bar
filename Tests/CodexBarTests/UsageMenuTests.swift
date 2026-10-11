@@ -302,3 +302,14 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     #expect(cells.map(\.name) == ["CLD"])
     #expect(cells.first?.isDimmed == true)
 }
+
+@Test @MainActor func menuBarImageKeepsOneWidthWhateverTheCountdownSays() {
+    func width(_ name: String, _ countdown: String?) -> CGFloat {
+        StatusBarImage.image(for: [
+            StatusCell(name: name, countdown: countdown, fiveHourLeft: 50, longTermLeft: 50, longTermPace: 0.5, isDimmed: false),
+        ]).size.width
+    }
+
+    let widths = [width("CLD", "4h 59m"), width("CLD", "5h 0m"), width("CLD", nil), width("OPC", "0h 7m"), width("CDX", "3d 2h")]
+    #expect(Set(widths).count == 1)
+}
