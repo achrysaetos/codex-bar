@@ -19,7 +19,7 @@ enum StatusBarImage {
     private static let minimumBarWidth: CGFloat = 34
     private static let nameFont = NSFont.systemFont(ofSize: 8, weight: .semibold)
     private static let countdownFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
-    private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7, weight: .medium)
+    private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
 
     /// Drawn on demand, so label colors follow the menu bar's current appearance.
     static func image(for cells: [StatusCell]) -> NSImage {
