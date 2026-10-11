@@ -32,13 +32,15 @@ final class UsageMenu: NSObject {
 
     func render(
         providers: [ProviderStatus],
+        hiddenInMenuBar: [String],
         isRefreshing: Bool
     ) {
         let now = Date()
         let providers = providers.map { $0.current(at: now) }
         let codexTokenUsage = providers.first { $0.provider == .codex }?.tokenUsage
-        let title = Self.statusTitle(providers: providers, formatter: resetTimeFormatter, now: now)
-        let cells = Self.statusCells(providers: providers, formatter: resetTimeFormatter, now: now)
+        let menuBar = menuBarProviders(providers, hiding: hiddenInMenuBar)
+        let title = Self.statusTitle(providers: menuBar, formatter: resetTimeFormatter, now: now)
+        let cells = Self.statusCells(providers: menuBar, formatter: resetTimeFormatter, now: now)
         // The text title stays as the accessibility title and is shown until any provider has quota to draw.
         statusItem.button?.image = cells.isEmpty ? nil : StatusBarImage.image(for: cells)
         statusItem.button?.title = cells.isEmpty ? title : ""

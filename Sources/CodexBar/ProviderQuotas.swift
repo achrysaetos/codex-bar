@@ -152,6 +152,12 @@ func sortedProviders(_ statuses: [ProviderStatus], by order: [String]) -> [Provi
         .map(\.element)
 }
 
+/// The menu-bar item leaves out hidden providers, but never all of them: an empty item couldn't be clicked.
+func menuBarProviders(_ statuses: [ProviderStatus], hiding hidden: [String]) -> [ProviderStatus] {
+    let shown = statuses.filter { !hidden.contains($0.provider.id) }
+    return shown.isEmpty ? statuses : shown
+}
+
 enum QuotaFetchResult: Equatable, Sendable {
     case notConfigured
     case windows([QuotaWindow])

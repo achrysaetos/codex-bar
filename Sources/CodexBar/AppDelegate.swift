@@ -331,11 +331,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return status
             }
         }
+        let settings = UserDefaults(suiteName: "CodexBar")
         usageMenu.render(
             providers: sortedProviders(
                 [codex] + others,
-                by: UserDefaults(suiteName: "CodexBar")?.stringArray(forKey: "providerOrder") ?? []
+                by: settings?.stringArray(forKey: "providerOrder") ?? []
             ),
+            hiddenInMenuBar: settings?.stringArray(forKey: "hiddenProviders") ?? [],
             isRefreshing: codex.isRefreshing || !refreshingProviders.isEmpty || !localUsageRefreshing.isEmpty
         )
     }

@@ -67,6 +67,13 @@ To return to the default order:
 defaults delete CodexBar providerOrder
 ```
 
+To keep a provider out of the menu bar while still listing it in the dropdown menu, add its ID to `hiddenProviders`. If every provider is hidden, all of them stay in the menu bar, so the item can still be clicked.
+
+```sh
+defaults write CodexBar hiddenProviders -array codex
+defaults delete CodexBar hiddenProviders
+```
+
 ## Credentials
 
 Codex Bar never reads `~/.codex/auth.json`. The Codex CLI authenticates its own app-server.

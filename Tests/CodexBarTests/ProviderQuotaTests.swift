@@ -91,6 +91,19 @@ import Testing
     #expect(order([]) == [.codex, .claude, .openCodeGo])
 }
 
+@Test func menuBarLeavesOutHiddenProvidersUnlessThatHidesThemAll() {
+    let all = [Provider.claude, .openCodeGo, .codex].map { ProviderStatus(provider: $0) }
+    func shown(_ hidden: [String]) -> [Provider] {
+        menuBarProviders(all, hiding: hidden).map(\.provider)
+    }
+
+    #expect(shown(["codex"]) == [.claude, .openCodeGo])
+    #expect(shown(["codex", "opencode", "gemini"]) == [.claude])
+    #expect(shown([]) == [.claude, .openCodeGo, .codex])
+    // An empty status item couldn't be clicked to open the menu, so hiding everything shows everything.
+    #expect(shown(["codex", "claude", "opencode"]) == [.claude, .openCodeGo, .codex])
+}
+
 @Test func quotaResultsUpdateAProviderStatus() {
     let windows = [QuotaWindow(kind: .fiveHour, remainingPercent: 40, resetsAt: nil)]
     let loaded = ProviderStatus(provider: .claude, windows: windows)
