@@ -59,6 +59,11 @@ struct QuotaWindow: Equatable, Sendable {
             }
         }
 
+        /// Codex reports an unrecognized first window as primary, which is its 5-hour slot.
+        var isShortTerm: Bool {
+            self == .fiveHour || self == .primary
+        }
+
         var countdownUnits: CountdownUnits {
             switch self {
             case .fiveHour, .primary: .hoursMinutes

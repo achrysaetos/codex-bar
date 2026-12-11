@@ -289,6 +289,16 @@ private func window(_ kind: QuotaWindow.Kind, _ remaining: Int?, resetsIn second
     ])
 }
 
+@Test @MainActor func statusCellsLeaveTheFiveHourBarEmptyWhenAPlanHasOnlyAWeeklyWindow() {
+    let codex = ProviderStatus(provider: .codex, windows: [window(.weekly, 100, resetsIn: 6 * 86_400 + 23 * 3_600)])
+
+    let cells = UsageMenu.statusCells(providers: [codex], formatter: ResetTimeFormatter(), now: now)
+
+    #expect(cells == [
+        StatusCell(name: "CDX", countdown: "6d 23h", fiveHourLeft: nil, longTermLeft: 100, longTermPace: 167.0 / 168, isDimmed: false),
+    ])
+}
+
 @Test @MainActor func statusCellsDimStaleProvidersAndSkipLoadingOnes() {
     let stale = ProviderStatus(
         provider: .claude,

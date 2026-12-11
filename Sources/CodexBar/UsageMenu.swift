@@ -135,13 +135,14 @@ final class UsageMenu: NSObject {
         providers.map { $0.current(at: now) }.compactMap { status in
             let windows = status.windows ?? []
             guard !windows.isEmpty || status.failureMessage != nil else { return nil }
-            // Every reader lists the 5-hour window first; the thin bar shows the tightest longer window.
-            let fiveHour = windows.first
-            let longTerm = windows.dropFirst().filter { $0.remainingPercent != nil }
+            // A plan can have no 5-hour window, so the thick bar stays empty rather than showing a longer one.
+            // The thin bar shows the tightest longer window.
+            let fiveHour = windows.first { $0.kind.isShortTerm }
+            let longTerm = windows.filter { !$0.kind.isShortTerm && $0.remainingPercent != nil }
                 .min { $0.remainingPercent ?? 0 < $1.remainingPercent ?? 0 }
             return StatusCell(
                 name: status.provider.shortName.uppercased(),
-                countdown: fiveHour.flatMap {
+                countdown: (fiveHour ?? longTerm).flatMap {
                     formatter.countdownString(resetsAt: $0.resetsAt, units: $0.kind.countdownUnits, now: now)
                 },
                 fiveHourLeft: fiveHour?.remainingPercent,
