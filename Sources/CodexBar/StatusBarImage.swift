@@ -57,8 +57,12 @@ enum StatusBarImage {
         }
         // The number column sits right of the bars, clear of the header, so both numbers fit stacked.
         let numberX = x + barWidth + 3
-        drawText(cell.fiveHourLeft.map(String.init) ?? "—", percentFont, label, numberX, 6)
-        drawText(cell.longTermLeft.map(String.init) ?? "—", percentFont, label, numberX, -1)
+        if let fiveHourLeft = cell.fiveHourLeft {
+            drawText(String(fiveHourLeft), percentFont, label, numberX, 6)
+        }
+        if let longTermLeft = cell.longTermLeft {
+            drawText(String(longTermLeft), percentFont, label, numberX, -1)
+        }
 
         context?.restoreGState()
     }
